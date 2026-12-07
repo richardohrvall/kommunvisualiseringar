@@ -1,0 +1,172 @@
+---
+title: "Demokrati i CKS-kommunerna"
+format:
+  html:
+    toc: false
+execute:
+  echo: false
+  warning: false
+  message: false
+  results: hide
+---
+
+```{r}
+#| label: paket-och-tema
+
+library(tidyverse)
+library(readxl)
+library(janitor)
+library(here)
+library(pxweb)
+library(scales)
+library(swelections)
+
+knitr::opts_chunk$set(
+  dev = c("ragg_png", "svg"),
+  dpi = 180,
+  echo = FALSE,
+  warning = FALSE,
+  message = FALSE,
+  results = "hide")
+
+source(here("kod", "theme_cks.R"))
+source(here("kod", "gemensamt.R"))
+```
+
+
+```{r}
+#| label: data-valdeltagande-cks
+
+# Samma källa och variabler som i den nationella demokratifilen.
+kf_2026 <- swelections::valresultat(
+  ar = 2026, val = "KF", rakning = "slutlig",
+  niva = "kommun", source = "remote")
+
+valdeltagande_cks <- kf_2026 |>
+  distinct(kommunkod, valdel, valdel_fg) |>
+  transmute(
+    llkk = str_pad(as.character(kommunkod), 4, pad = "0"),
+    valdel_2022 = 100 * as.numeric(valdel_fg),
+    valdel_2026 = 100 * as.numeric(valdel)) |>
+  filter(llkk %in% cks_koder) |>
+  mutate(
+    kommun = unname(cks_namn[llkk]),
+    kommun = fct_reorder(kommun, valdel_2026))
+
+if (nrow(valdeltagande_cks) != length(cks_koder) ||
+    anyDuplicated(valdeltagande_cks$llkk) ||
+    anyNA(valdeltagande_cks[c("valdel_2022", "valdel_2026")]) ||
+    any(!between(valdeltagande_cks$valdel_2022, 0, 100)) ||
+    any(!between(valdeltagande_cks$valdel_2026, 0, 100))) {
+  stop("Kontrollera valdeltagandet för CKS-kommunerna.")
+}
+```
+
+```{r}
+#| label: graf-valdeltagande-cks
+#| fig-width: 12.4
+#| fig-height: 8.5
+#| out-width: "100%"
+
+p_valdeltagande_cks <- valdeltagande_cks |>
+  ggplot(aes(y = kommun)) +
+  geom_segment(
+    aes(x = valdel_2022, xend = valdel_2026, yend = kommun),
+    color = "#C8CDD0", linewidth = 0.9) +
+  geom_point(aes(x = valdel_2022, color = "2022"), size = 4) +
+  geom_point(aes(x = valdel_2026, color = "2026"), size = 4) +
+  scale_color_manual(
+    values = c("2022" = cks_colors$green, "2026" = cks_colors$blue),
+    breaks = c("2022", "2026"), name = NULL) +
+  scale_x_continuous(
+    breaks = breaks_width(5),
+    labels = label_number(suffix = " %", decimal.mark = ","),
+    expand = expansion(mult = c(0.06, 0.08))) +
+  labs(
+    title = "Valdeltagande i CKS-kommunerna",
+    subtitle = "Val till kommunfullmäktige, 2022 och 2026",
+    x = "Valdeltagande", y = NULL,
+    caption = "Källa: Valmyndigheten.") +
+  theme_cks(base_size = 14, grid_x = TRUE, grid_y = FALSE) +
+  theme(
+    axis.text.y = element_text(
+      size = 12, face = "bold", color = cks_colors$dark),
+    axis.text.x = element_text(size = 11),
+    legend.position = "bottom",
+    legend.text = element_text(size = 12),
+    plot.margin = margin(13, 20, 13, 16))
+
+p_valdeltagande_cks
+```
+
+
+```{r}
+#| label: data-partistod-cks
+
+parti_ordning <- c("V", "S", "MP", "C", "L", "M", "KD", "SD")
+
+partistod_cks <- kf_2026 |>
+  mutate(llkk = str_pad(as.character(kommunkod), 4, pad = "0")) |>
+  filter(
+    llkk %in% cks_koder,
+    partiforkortning %in% parti_ordning,
+    !coalesce(ovriga_partier, FALSE)) |>
+  summarise(
+    andel = 100 * sum(as.numeric(antal_roster), na.rm = TRUE) /
+      first(as.numeric(giltiga_roster)),
+    .by = c(llkk, partiforkortning)) |>
+  rename(parti = partiforkortning) |>
+  right_join(
+    expand_grid(llkk = cks_koder, parti = parti_ordning),
+    by = c("llkk", "parti")) |>
+  mutate(
+    andel = replace_na(andel, 0),
+    kommun = factor(
+      unname(cks_namn[llkk]),
+      levels = rev(sort(unname(cks_namn[cks_koder])))),
+    parti = factor(parti, levels = parti_ordning))
+
+if (nrow(partistod_cks) != length(cks_koder) * length(parti_ordning) ||
+    anyNA(partistod_cks$kommun) ||
+    any(!between(partistod_cks$andel, 0, 100))) {
+  stop("Kontrollera partistödet i CKS-kommunerna.")
+}
+```
+
+```{r}
+#| label: graf-partistod-cks
+#| fig-width: 12.4
+#| fig-height: 8.5
+#| out-width: "100%"
+
+p_partistod_cks <- partistod_cks |>
+  ggplot(aes(x = parti, y = kommun, fill = andel)) +
+  geom_tile(color = "white", linewidth = 0.65) +
+  geom_text(
+    aes(label = number(andel, accuracy = 1, decimal.mark = ","),
+        color = andel >= 25),
+    size = 3.4) +
+  scale_color_manual(
+    values = c("FALSE" = cks_colors$dark, "TRUE" = "white"),
+    guide = "none") +
+  scale_fill_gradientn(
+    colours = c("#F1F5F4", "#B1D0D1", "#6E9BAF", "#386A81", "#1F4358"),
+    breaks = breaks_width(10),
+    labels = label_number(suffix = " %", decimal.mark = ","),
+    name = "Röstandel") +
+  labs(
+    title = "Partistödet varierar mellan CKS-kommunerna",
+    subtitle = "De åtta riksdagspartiernas röstandelar i kommunfullmäktigevalet 2026, procent",
+    x = NULL, y = NULL,
+    caption = "Källa: Valmyndigheten.") +
+  theme_cks(base_size = 14, grid_x = FALSE, grid_y = FALSE) +
+  theme(
+    panel.grid = element_blank(),
+    axis.text.y = element_text(
+      size = 11.5, face = "bold", color = cks_colors$dark),
+    axis.text.x = element_text(size = 12, face = "bold"),
+    legend.position = "right",
+    plot.margin = margin(13, 20, 13, 16))
+
+p_partistod_cks
+```

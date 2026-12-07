@@ -1,0 +1,300 @@
+---
+title: "Socioekonomi i Sveriges kommuner"
+format:
+  html:
+    toc: false
+execute:
+  echo: false
+  warning: false
+  message: false
+  results: hide
+---
+
+
+```{r}
+#| label: paket-och-tema
+library(tidyverse)
+library(readxl)
+library(janitor)
+library(here)
+library(pxweb)
+library(scales)
+library(ggbeeswarm)
+library(sf)
+library(scico)
+library(rKolada)
+
+knitr::opts_chunk$set(dev = c("ragg_png", "svg"),
+                      dpi = 180,
+                      echo = FALSE, results = "hide",
+                      warning = FALSE, message = FALSE)
+
+source(here("kod", "theme_cks.R"))
+source(here("kod", "gemensamt.R"))
+
+
+```
+
+
+```{r}
+#| label: data-01
+
+kom_gis <- st_read(here("data", "gis",
+                        "Kommun_Sweref99TM_region.shp"),
+                   quiet = TRUE) |>
+  clean_names() |>
+  mutate(llkk = str_pad(as.character(kn_kod), 4, pad = "0"))
+
+
+```
+
+
+
+```{r}
+#| label: graf-utbildningsniva-kommuntyp
+
+# SCB: Utbildningsregistret, 2025
+# Två uttag för att hålla oss under API-gränsen
+
+utbildning <- map_dfr(
+  c("1", "2"),
+  function(kon) {
+    pxweb_get_data(
+      "https://statistikdatabasen.scb.se/api/v2/tables/TAB3981/metadata?lang=sv",
+      query = list(
+        Region = pxweb_all(),
+        Alder = as.character(25:64),
+        UtbildningsNiva = as.character(1:7),
+        Kon = kon,
+        ContentsCode = "UF0506A1",
+        Tid = "2025"
+      ),
+      column.name.type = "code",
+      variable.value.type = "code"
+    ) |>
+      as_tibble()
+  }
+) |>
+  filter(Region %in% tillvaxt26$llkk) |>
+  transmute(
+    llkk = Region,
+    utbildningsniva = UtbildningsNiva,
+    antal = as.numeric(value)
+  )
+
+# Andel med minst tre års eftergymnasial utbildning
+utbildning_kommun <- utbildning |>
+  group_by(llkk) |>
+  summarise(
+    andel_hogutbildade =
+      100 * sum(
+        antal[utbildningsniva %in% c("6", "7")],
+        na.rm = TRUE
+      ) / sum(antal, na.rm = TRUE),
+    .groups = "drop"
+  ) |>
+  left_join(tillvaxt26, by = "llkk") |>
+  mutate(
+    kommuntyp = factor(
+      kommuntyp,
+      levels = c(
+        "Landsbygdskommuner",
+        "Blandade kommuner",
+        "Storstadskommuner"
+      )
+    )
+  )
+
+# Kontroll
+kontroll_utbildning <- utbildning_kommun |>
+  summarise(
+    kommuner = n_distinct(llkk),
+    min = min(andel_hogutbildade, na.rm = TRUE),
+    max = max(andel_hogutbildade, na.rm = TRUE)
+  )
+
+# Figur
+utbildning_kommun |> 
+  ggplot(aes(andel_hogutbildade, kommuntyp,
+             color = kommuntyp)) +
+  geom_quasirandom(width = 0.28, orientation = "y",
+                 size = 1.8, alpha = 0.75) +
+  scale_color_manual(values = farger_grupp,
+                     guide = "none") +
+  scale_x_continuous(labels = percent_format(scale = 1),
+                   breaks = breaks_width(10)) +
+  labs(title = "Stora skillnader i utbildningsnivå mellan kommuner",
+       subtitle = paste("Andel 25–64-åringar med minst tre års",
+                        "eftergymnasial utbildning, 2025"),
+    x = NULL,
+    y = NULL,
+    caption = paste(
+      "Källa: SCB, Utbildningsregistret,",
+      "och Tillväxtverket.")) +
+  theme_cks(grid_x = TRUE, grid_y = FALSE)
+
+```
+
+
+```{r}
+#| label: graf-inkomster-ekonomisk-standard
+
+inkomster <- pxweb_get_data(
+  "https://statistikdatabasen.scb.se/api/v2/tables/TAB1121/metadata?lang=sv",
+  query = list(
+    Region = pxweb_all(),
+    InkomstTyp = "DispInkExkl",
+    ContentsCode = c("000006R7", "000006PT"),
+    Tid = "2024"
+  ),
+  column.name.type = "code",
+  variable.value.type = "code"
+) |>
+  as_tibble() |>
+  filter(Region %in% tillvaxt26$llkk) |>
+  transmute(
+    llkk = Region,
+    matt = ContentsCode,
+    varde = as.numeric(value)
+  ) |>
+  pivot_wider(
+    names_from = matt,
+    values_from = varde
+  ) |>
+  rename(
+    medianinkomst = `000006R7`,
+    lag_standard = `000006PT`
+  ) |>
+  left_join(tillvaxt26, by = "llkk")
+
+# Kontroll
+kontroll_inkomster <- inkomster |>
+  summarise(
+    kommuner = n_distinct(llkk),
+    saknade = sum(
+      is.na(medianinkomst) | is.na(lag_standard)
+    )
+  )
+
+# Figur
+inkomster |>
+  filter(
+    !is.na(medianinkomst),
+    !is.na(lag_standard)
+  ) |>
+  ggplot(aes(
+    x = medianinkomst,
+    y = lag_standard,
+    color = kommuntyp
+  )) +
+  geom_point(
+    size = 2.7,
+    alpha = 0.75
+  ) +
+  scale_color_manual(
+    values = farger_grupp,
+    name = NULL
+  ) +
+  scale_x_continuous(
+    labels = label_number(suffix = " tkr")
+  ) +
+  scale_y_continuous(
+    labels = label_number(suffix = " %")
+  ) +
+  labs(
+    title = "Inkomst och ekonomisk utsatthet i Sveriges kommuner",
+    subtitle = paste(
+      "Median disponibel inkomst och andel med",
+      "låg ekonomisk standard, 2024"
+    ),
+    x = "Medianinkomst per konsumtionsenhet",
+    y = "Andel med låg ekonomisk standard",
+    caption = paste(
+      "Källa: SCB, Inkomstfördelningsstatistik,",
+      "och Tillväxtverket.",
+      "Disponibel inkomst exklusive kapitalvinster."
+    )
+  ) +
+  theme_cks(grid_x = TRUE, grid_y = TRUE) +
+  theme(legend.position = "bottom")
+
+
+
+```
+
+
+```{r}
+#| label: graf-ekonomiskt-bistand-tidsserie
+bistand <- rKolada::get_values(kpi = "N31807", period = 2015:2025) |>
+  filter(gender == "T") |>
+  transmute(llkk = municipality_id,
+            ar = as.integer(year),
+            andel = as.numeric(value)) |>
+  filter(llkk %in% tillvaxt26$llkk) |>
+  left_join(tillvaxt26, by = "llkk")
+
+kontroll_bistand_ar <- bistand |>
+  count(ar)
+
+
+bistand_serie <- bistand |>
+  filter(!is.na(andel), !is.na(kommuntyp)) |>
+  group_by(ar, kommuntyp) |>
+  summarise(
+    medel = mean(andel),
+    antal_kommuner = n(),
+    .groups = "drop"
+  )
+
+kontroll_bistand_2025 <- bistand |>
+  filter(ar == 2025) |>
+  group_by(kommuntyp) |>
+  summarise(kommuner = n_distinct(llkk[!is.na(andel)]),
+            .groups = "drop")
+
+# Figur
+ggplot(
+  bistand_serie,
+  aes(
+    x = ar,
+    y = medel,
+    color = kommuntyp
+  )
+) +
+  geom_line(linewidth = 1.2) +
+  geom_point(size = 2.2) +
+  scale_color_manual(
+    values = farger_grupp,
+    name = NULL
+  ) +
+  scale_x_continuous(
+    breaks = seq(2015, 2025, 2)
+  ) +
+  scale_y_continuous(
+    labels = label_number(suffix = " %")
+  ) +
+  labs(
+    title = "Andelen med ekonomiskt bistånd har minskat kraftigt",
+    subtitle = paste(
+      "Andel invånare med ekonomiskt bistånd,",
+      "ovägt kommunmedel efter kommuntyp, 2015–2025"
+    ),
+    x = NULL,
+    y = "Andel invånare",
+    caption = paste(
+      "Källa: Socialstyrelsen, uppgifter hämtade via Kolada.",
+      "Egna beräkningar. Kommuntyper enligt Tillväxtverket."
+    )
+  ) +
+  theme_cks(grid_x = FALSE, grid_y = TRUE) +
+  theme(legend.position = "bottom")
+
+
+saknade_2025 <- tillvaxt26 |>
+  anti_join(bistand |>
+              filter(ar == 2025, !is.na(andel)) |>
+              distinct(llkk),
+            by = "llkk")
+
+```
+

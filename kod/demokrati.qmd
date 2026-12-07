@@ -1,0 +1,522 @@
+---
+title: "Demokrati i Sveriges kommuner"
+format:
+  html:
+    toc: false
+execute:
+  echo: false
+  warning: false
+  message: false
+  results: hide
+---
+
+
+```{r}
+#| label: paket-och-tema
+library(tidyverse)
+library(readxl)
+library(janitor)
+library(here)
+library(pxweb)
+library(scales)
+library(ggbeeswarm)
+library(swelections)
+library(ggrepel)
+library(patchwork)
+library(sf)
+library(scico)
+
+knitr::opts_chunk$set(dev = c("ragg_png", "svg"),
+                      dpi = 180,
+                      echo = FALSE, results = "hide",
+                      warning = FALSE, message = FALSE)
+
+source(here("kod", "theme_cks.R"))
+source(here("kod", "gemensamt.R"))
+
+
+```
+
+
+```{r}
+#| label: data-01
+
+kom_gis <- st_read(here("data", "gis",
+                        "Kommun_Sweref99TM_region.shp"),
+                   quiet = TRUE) |>
+  clean_names() |>
+  mutate(llkk = str_pad(as.character(kn_kod), 4, pad = "0"))
+
+
+```
+
+
+```{r}
+#| label: valdeltagande-karta
+
+# Slutliga valresultat från swelections
+kf_2026 <- valresultat(ar = 2026, val = "KF",
+                       rakning = "slutlig", niva = "kommun",
+                       source = "remote")
+
+# valdel är en andel mellan 0 och 1. Behåll samma skala som klassgränserna.
+valdeltagande_kf <- kf_2026 |>
+  distinct(kommunkod, valdel) |>
+  transmute(llkk = str_pad(as.character(kommunkod), 4, pad = "0"),
+            valdeltagande = valdel)
+
+# Kontrollera att kommunerna är unika och andelarna ligger mellan 0 och 1.
+stopifnot(nrow(valdeltagande_kf) == 290,
+          !anyDuplicated(valdeltagande_kf$llkk),
+          all(is.finite(valdeltagande_kf$valdeltagande)),
+          all(between(valdeltagande_kf$valdeltagande, 0, 1)))
+
+kom_gis |>
+  left_join(valdeltagande_kf, by = "llkk") |>
+  mutate(valklass = cut(valdeltagande,
+                      breaks = c(-Inf, 0.70, 0.75, 0.80, 0.85, Inf),
+                      right = FALSE,
+                      labels = c("Under 70 %",
+                                 "70–74 %",
+                                 "75–79 %",
+                                 "80–84 %",
+                                 "85 % eller mer"))) |> 
+  ggplot() +
+  geom_sf(aes(fill = valklass),
+          color = "white", linewidth = 0.1) +
+  scale_fill_manual(values = c("Under 70 %" = "#D8E6F2",
+                               "70–74 %" = "#A9CCE8",
+                               "75–79 %" = "#6FA8D6",
+                               "80–84 %" = "#2F78B7",
+                               "85 % eller mer" = "#0B3C6D"),
+                    name = "Valdeltagande",
+                    na.value = "grey90",
+                    drop = FALSE) +
+  labs(title = "Valdeltagande i kommunfullmäktigevalet 2026",
+       subtitle = "Andel röstande efter kommun",
+       caption = "Källa: Valmyndigheten.") +
+  theme_cks_map()
+
+```
+
+```{r}
+#| label: valdeltagande-forandring
+
+valdel_jamforelse <- kf_2026 |>
+  distinct(kommunkod, kommunnamn, valdel, valdel_fg) |>
+  mutate(diff_valdel = valdel - valdel_fg,
+         etikett = if_else(
+           min_rank(diff_valdel) <= 3 |
+           min_rank(desc(diff_valdel)) <= 3 |
+           kommunnamn %in% c("Haparanda", "Lomma"),
+           kommunnamn, ""))
+
+# Figur
+valdel_jamforelse |>
+  ggplot(aes(valdel_fg, valdel)) +
+  geom_abline(slope = 1, intercept = 0,
+              linetype = "dashed", color = "grey60") +
+  geom_point(color = "#376C85", size = 1.7, alpha = 0.6) +
+  geom_text_repel(aes(label = etikett),
+                  size = 4, box.padding = 0.5,
+                  point.padding = 0.4,
+                  max.overlaps = Inf, seed = 123) +
+  scale_x_continuous(labels = percent_format(),
+                     breaks = seq(0.6, 1, 0.1)) +
+  scale_y_continuous(labels = percent_format(),
+                     breaks = seq(0.6, 1, 0.1)) +
+  expand_limits(y = c(.6, 1), x = c(.6, 1)) +
+  coord_equal() +
+  labs(title = "Deltagande i val till kommunfullmäktige",
+       subtitle = "Jämförelse mellan 2022 och 2026",
+       x = "Valdeltagande 2022",
+       y = "Valdeltagande 2026",
+       caption = "Källa: Valmyndigheten.") +
+  theme_cks(grid_x = TRUE, grid_y = TRUE)
+
+```
+
+
+```{r}
+#| label: partistod-stad-land
+
+kf_2022 <- valresultat(ar = 2022, val = "KF",
+                       rakning = "slutlig", niva = "kommun")
+
+parti_ordning <- c("V", "S", "MP", "C", "L", "M", "KD", "SD")
+
+kf_tvk <- bind_rows(
+  kf_2022 |> mutate(ar = 2022),
+  kf_2026 |> mutate(ar = 2026)
+) |>
+  mutate(llkk = str_pad(as.character(kommunkod), 4, pad = "0")) |>
+  left_join(tillvaxt26 |> select(llkk, kommuntyp), by = "llkk") |>
+  filter(kommuntyp %in% c("Storstadskommuner", "Landsbygdskommuner"))
+
+# Totalt antal giltiga röster per kommuntyp och år
+totalt_tvk <- kf_tvk |>
+  distinct(ar, llkk, kommuntyp, giltiga_roster) |>
+  summarise(giltiga = sum(giltiga_roster, na.rm = TRUE),
+            .by = c(ar, kommuntyp))
+
+# Partiernas röstandelar
+partistod_tvk <- kf_tvk |>
+  filter(partiforkortning %in% parti_ordning, !ovriga_partier) |>
+  summarise(roster = sum(antal_roster, na.rm = TRUE),
+            .by = c(ar, kommuntyp, partiforkortning)) |>
+  left_join(totalt_tvk, by = c("ar", "kommuntyp")) |>
+  mutate(andel = 100 * roster / giltiga)
+
+# Skillnad mellan storstad och landsbygd, i procentenheter
+partistod_gap <- partistod_tvk |>
+  select(ar, partiforkortning, kommuntyp, andel) |>
+  pivot_wider(names_from = kommuntyp, values_from = andel) |>
+  mutate(gap = Storstadskommuner - Landsbygdskommuner) |>
+  select(ar, partiforkortning, gap) |>
+  pivot_wider(names_from = ar, values_from = gap,
+              names_prefix = "gap_") |>
+  mutate(partiforkortning = factor(partiforkortning,
+                                   levels = parti_ordning))
+
+
+#| label: partistod-dumbbell
+
+partifarger <- c(
+  "V" = "#A61C2D", "S" = "#E8112D",
+  "MP" = "#83CF39", "C" = "#009933",
+  "L" = "#006AB3", "M" = "#52BDEC",
+  "KD" = "#000077", "SD" = "#C9B600"
+)
+
+partistod_gap |>
+  ggplot(aes(y = partiforkortning)) +
+  geom_vline(xintercept = 0, linetype = "dashed",
+             color = "grey55") +
+  annotate("text", x = -7.2, y = 8.7,
+           label = "← Starkare stöd i landsbygdskommuner",
+           hjust = 0, size = 3.8, color = "grey45") +
+  annotate("text", x = 7.2, y = 8.7,
+           label = "Starkare stöd i storstadskommuner →",
+           hjust = 1, size = 3.8, color = "grey45") +
+  geom_segment(aes(x = gap_2022, xend = gap_2026,
+                   yend = partiforkortning),
+               color = "grey70", linewidth = 1.2) +
+  geom_point(aes(x = gap_2022),
+             color = "grey60", size = 3.2) +
+  geom_point(aes(x = gap_2026, color = partiforkortning),
+             size = 3.8) +
+  scale_color_manual(values = partifarger, guide = "none") +
+  scale_y_discrete(limits = rev(parti_ordning),
+                 expand = expansion(add = c(0.6, 1.5))) +
+  scale_x_continuous(breaks = breaks_width(5)) +
+  labs(title = "Stad–landskillnaderna i partistödet förändras",
+       subtitle = paste("Skillnad i röstandel mellan kommuntyperna,",
+                        "2022 och 2026. Grå punkt = 2022, färgad = 2026."),
+       x = "Skillnad i röstandel, procentenheter",
+       y = NULL,
+       caption = "Källa: Valmyndigheten och Tillväxtverket.") +
+  theme_cks(grid_x = TRUE, grid_y = FALSE)
+
+
+```
+
+
+```{r}
+#| label: partistod-kartdata
+
+partier <- c("M", "KD", "L", "SD", "S", "V", "MP", "C")
+
+kf_parti <- kf_2026 |>
+  mutate(llkk = str_pad(as.character(kommunkod), 4, pad = "0")) |>
+  filter(partiforkortning %in% partier, !ovriga_partier)
+
+# Totalt antal giltiga röster i riket
+giltiga_riket <- kf_2026 |>
+  distinct(kommunkod, giltiga_roster) |>
+  summarise(giltiga = sum(giltiga_roster, na.rm = TRUE)) |>
+  pull(giltiga)
+
+# Partiernas röstandel i riket
+riksandelar <- kf_parti |>
+  summarise(roster = sum(antal_roster, na.rm = TRUE),
+            .by = partiforkortning) |>
+  transmute(parti = partiforkortning,
+            andel_riket = roster / giltiga_riket)
+
+# Partiernas röstandel i varje kommun
+kommunandelar <- kf_parti |>
+  transmute(llkk,
+            parti = partiforkortning,
+            andel_kommun = antal_roster / giltiga_roster)
+
+# Komplettera så att alla kommuner finns för alla partier
+partistod_karta <- expand_grid(llkk = kom_gis$llkk,
+                               parti = partier) |>
+  left_join(kommunandelar, by = c("llkk", "parti")) |>
+  mutate(andel_kommun = replace_na(andel_kommun, 0)) |>
+  left_join(riksandelar, by = "parti") |>
+  mutate(
+    relativt_stod = 100 * (andel_kommun / andel_riket - 1),
+    stodklass = case_when(
+      relativt_stod < -50 ~ "Mycket svagare",
+      relativt_stod < -20 ~ "Något svagare",
+      relativt_stod <= 20 ~ "Ungefär som riket",
+      relativt_stod <= 50 ~ "Något starkare",
+      TRUE ~ "Mycket starkare"
+    ),
+    stodklass = factor(stodklass,
+                       levels = c("Mycket svagare",
+                                  "Något svagare",
+                                  "Ungefär som riket",
+                                  "Något starkare",
+                                  "Mycket starkare"))
+  ) |>
+  left_join(kom_gis, by = "llkk") |>
+  st_as_sf()
+
+
+farger_stod <- c(
+  "Mycket svagare" = "#B55D57",
+  "Något svagare" = "#E3B1AB",
+  "Ungefär som riket" = "#E5E5E5",
+  "Något starkare" = "#A8C7D8",
+  "Mycket starkare" = "#376C85"
+)
+
+karta_partistod <- function(partier_valda, titel) {
+
+  partistod_karta |>
+    filter(parti %in% partier_valda) |>
+    mutate(parti = factor(parti, levels = partier_valda)) |>
+    ggplot() +
+    geom_sf(aes(fill = stodklass),
+            color = "white", linewidth = 0.08) +
+    facet_wrap(vars(parti), nrow = 1) +
+    scale_fill_manual(
+  values = farger_stod,
+  drop = FALSE,
+  name = NULL,
+  labels = c("Mycket svagare\n(< −50 %)",
+             "Något svagare\n(−50 till −20 %)",
+             "Ungefär som riket\n(−20 till +20 %)",
+             "Något starkare\n(+20 till +50 %)",
+             "Mycket starkare\n(> +50 %)")) +
+    labs(
+      title = titel,
+      subtitle = "Röstandel relativt partiets stöd i riket",
+      caption = "Källa: Valmyndigheten.") +
+    theme_cks_map() +
+    theme(strip.text = element_text(size = 15, face = "bold"),
+      legend.position = "bottom") +
+    guides(fill = guide_legend(nrow = 1))
+}
+
+
+
+```
+
+```{r}
+#| label: kartor
+#| fig-width: 12.5
+#| fig-height: 8.5
+
+karta_partistod(c("M", "KD", "L", "SD"),
+                "Val till kommunfullmäktige 2026")
+
+karta_partistod(c("V", "MP", "C", "S"),
+                "Val till kommunfullmäktige 2026")
+
+```
+
+
+
+```{r}
+
+#| label: fragmentering-data
+
+# Historiska mandatfördelningar
+kf_mandat_73_22 <- read_csv(
+  here("data", "valresultat", "kf_mandat_73_22.csv"),
+  show_col_types = FALSE)
+
+# Slutliga mandatfördelningen 2026
+kf_mandat_2026 <- mandat(ar = 2026, val = "KF",
+                        rakning = "slutlig", niva = "kommun",
+                        source = "remote")
+
+kf_mandat <- bind_rows(
+  kf_mandat_73_22 |>
+    mutate(llkk = str_pad(as.character(llkk), 4, pad = "0")),
+  kf_mandat_2026 |>
+    transmute(llkk = str_pad(as.character(kommunkod), 4, pad = "0"),
+              ar = 2026,
+              kommun = kommunnamn,
+              parti = partibeteckning,
+              mandat = antal_mandat)
+)
+
+fragmentering <- kf_mandat |>
+  filter(mandat > 0) |>
+  summarise(antal_partier = n_distinct(parti),
+            .by = c(ar, llkk))
+
+# Kontroll av antalet kommuner per val
+kontroll_fragmentering <- fragmentering |>
+  count(ar)
+
+
+
+```
+
+```{r}
+#| label: fragmentering-figur
+#| fig-width: 11
+#| fig-height: 6
+
+fragmentering_fordelning <- fragmentering |>
+  mutate(kategori = case_when(
+    antal_partier <= 5 ~ "5 eller färre",
+    antal_partier == 6 ~ "6",
+    antal_partier == 7 ~ "7",
+    antal_partier == 8 ~ "8",
+    antal_partier >= 9 ~ "9 eller fler"),
+    kategori = factor(kategori,
+                      levels = c("5 eller färre", "6", "7",
+                                 "8", "9 eller fler"))) |>
+  count(ar, kategori) |>
+  complete(ar, kategori, fill = list(n = 0)) |>
+  group_by(ar) |>
+  mutate(andel = n / sum(n)) |>
+  ungroup()
+
+fragmentering_fordelning |>
+  ggplot(aes(ar, andel, fill = kategori)) +
+  geom_area() +
+  scale_fill_manual(
+    values = c("5 eller färre" = "#E8EEF1",
+               "6" = "#B7CCD8",
+               "7" = "#729DB5",
+               "8" = "#4E7892",
+               "9 eller fler" = "#315F7A"),
+    name = "Antal partier") +
+  scale_x_continuous(
+    breaks = c(1973, 1982, 1991, 2002, 2010, 2018, 2026),
+    expand = expansion(mult = 0)) +
+  scale_y_continuous(
+    labels = percent_format(),
+    breaks = seq(0, 1, 0.25),
+    limits = c(0, 1),
+    expand = expansion(mult = 0)) +
+  labs(title = "Antal partier i kommunfullmäktige 1973–2026",
+       subtitle = "Andel kommuner efter antal partier med mandat",
+       x = NULL, y = NULL,
+       caption = "Källa: SCB och Valmyndigheten.") +
+  theme_cks(grid_x = FALSE, grid_y = TRUE) +
+  theme(legend.position = "bottom") +
+  guides(fill = guide_legend(nrow = 1))
+
+```
+
+
+```{r}
+#| label: partier-utanfor-riksdagen
+#| fig-width: 15
+#| fig-height: 9
+
+# Partier utanför riksdagen
+rd_partier <- c("V", "S", "MP", "C", "L", "M", "KD", "SD")
+
+utanfor_rd <- kf_2026 |>
+  filter((!partiforkortning %in% rd_partier | is.na(partiforkortning)),
+         !ovriga_partier) |>
+  mutate(llkk = str_pad(as.character(kommunkod), 4, pad = "0"))
+
+# Karta ------------------------------------------------------------
+
+karta_utanfor <- kom_gis |>
+  left_join(
+    utanfor_rd |>
+      summarise(andel_utanfor = sum(andel_roster, na.rm = TRUE),
+                .by = llkk),
+    by = "llkk"
+  ) |>
+  mutate(
+    andel_utanfor = coalesce(andel_utanfor, 0),
+    andel_kat = case_when(
+      andel_utanfor < 0.05 ~ "Under 5 %",
+      andel_utanfor < 0.10 ~ "5–10 %",
+      andel_utanfor < 0.20 ~ "10–20 %",
+      TRUE ~ "20 % eller mer"
+    ),
+    andel_kat = factor(andel_kat,
+                       levels = c("Under 5 %", "5–10 %",
+                                  "10–20 %", "20 % eller mer"))
+  ) |>
+  ggplot() +
+  geom_sf(aes(fill = andel_kat),
+          color = "white", linewidth = 0.1) +
+  scale_fill_manual(
+    values = c("Under 5 %" = "#EEF5F4",
+               "5–10 %" = "#C1DAD7",
+               "10–20 %" = "#78AAA5",
+               "20 % eller mer" = "#2F6F6D"),
+    name = NULL, drop = FALSE
+  ) +
+  guides(fill = guide_legend(nrow = 1, byrow = TRUE)) +
+  theme_cks_map() +
+  theme(legend.position = "bottom",
+        plot.title = element_blank(),
+        plot.subtitle = element_blank(),
+        plot.caption = element_blank())
+
+# Tio starkaste partierna ------------------------------------------
+
+starkaste_utanfor <- utanfor_rd |>
+  slice_max(andel_roster, n = 10, with_ties = FALSE) |>
+  mutate(etikett = paste0(partibeteckning, " (", kommunnamn, ")"),
+         etikett = fct_reorder(etikett, andel_roster)) |>
+  ggplot(aes(andel_roster, etikett)) +
+  geom_col(fill = "#2F6F6D", width = 0.7) +
+  scale_x_continuous(
+    labels = percent_format(accuracy = 1),
+    breaks = seq(0, 0.5, 0.1),
+    expand = expansion(mult = c(0, 0.03))
+  ) +
+  expand_limits(x = c(0, 0.45)) +
+  labs(x = "Röstandel", y = NULL) +
+  theme_cks(grid_x = TRUE, grid_y = FALSE) +
+  theme(panel.grid.major.y = element_blank(),
+        legend.position = "none",
+        plot.title = element_blank(),
+        plot.subtitle = element_blank(),
+        plot.caption = element_blank())
+
+# Kombinerad figur --------------------------------------------------
+
+(karta_utanfor + starkaste_utanfor +
+  plot_layout(widths = c(1.2, 1.3), guides = "collect") +
+  plot_annotation(
+    title = "Lokala partier har starkt stöd i vissa kommuner",
+    subtitle = paste("Samlad röstandel i kommunfullmäktigevalet 2026",
+                     "och de tio starkaste partierna utanför riksdagen"),
+    caption = "Källa: Valmyndigheten.",
+    theme = theme(
+      plot.title = element_text(size = 24, face = "bold",
+                                colour = "#303438"),
+      plot.subtitle = element_text(size = 15, colour = "grey45"),
+      plot.caption = element_text(size = 10, colour = "grey45",
+                                  hjust = 1),
+      plot.margin = margin(12, 15, 12, 15)
+    )
+  )) &
+  theme(
+    legend.position = "bottom",
+    legend.location = "plot",
+    legend.justification.bottom = "left",
+    legend.box.just = "left",
+    legend.text = element_text(size = 11)
+  )
+
+```
+
+

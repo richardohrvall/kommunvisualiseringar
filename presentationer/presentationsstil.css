@@ -1,0 +1,17 @@
+/* Sveriges 290 kommuner, Reveal.js. */
+/* Titel- och avsnittsbilder använder Quarto/Reveal.js inbyggda
+   background-image och behöver därför inga CSS-regler. */
+.reveal-viewport, .reveal { background: #ffffff; }
+.reveal .slides section { text-align: center; }
+.reveal .slides section img.graf {
+  display: block;
+  width: auto;
+  height: auto;
+  max-width: 95%;
+  max-height: 850px;
+  margin: 0 auto;
+  object-fit: contain;
+  border: none;
+  box-shadow: none;
+}
+.reveal .slide-number { font-size: 14px; opacity: .76; }

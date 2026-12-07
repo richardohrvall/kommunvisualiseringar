@@ -1,0 +1,279 @@
+---
+title: "Välfärd och service i Sveriges kommuner"
+format:
+  html:
+    toc: false
+execute:
+  echo: false
+  warning: false
+  message: false
+  results: hide
+---
+
+
+```{r}
+#| label: paket-och-tema
+library(tidyverse)
+library(readxl)
+library(janitor)
+library(here)
+library(pxweb)
+library(scales)
+library(ggbeeswarm)
+library(sf)
+library(scico)
+library(rKolada)
+library(patchwork)
+
+knitr::opts_chunk$set(dev = c("ragg_png", "svg"),
+                      dpi = 180,
+                      echo = FALSE, results = "hide",
+                      warning = FALSE, message = FALSE)
+
+source(here("kod", "theme_cks.R"))
+source(here("kod", "gemensamt.R"))
+
+
+```
+
+
+```{r}
+#| label: data-01
+
+kom_gis <- st_read(here("data", "gis",
+                        "Kommun_Sweref99TM_region.shp"),
+                   quiet = TRUE) |>
+  clean_names() |>
+  mutate(llkk = str_pad(as.character(kn_kod), 4, pad = "0"))
+
+
+```
+
+```{r}
+#| label: forskola-personaltathet
+#| eval: false
+
+# Skolverket via Kolada, 2025
+forskola <- get_values(kpi = "N11102", period = 2025) |>
+  filter(gender == "T", !is.na(value)) |>
+  transmute(llkk = municipality_id,
+            barn_per_arsarbetare = as.numeric(value)) |>
+  filter(llkk %in% tillvaxt26$llkk) |>
+  left_join(tillvaxt26, by = "llkk") |>
+  mutate(kommuntyp = factor(kommuntyp,
+                            levels = c("Storstadskommuner",
+                                       "Blandade kommuner",
+                                       "Landsbygdskommuner")))
+
+# Kontroll
+forskola |>
+  group_by(kommuntyp) |>
+  summarise(kommuner = n_distinct(llkk),
+            median = median(barn_per_arsarbetare),
+            .groups = "drop")
+
+# Figur
+# Genomsnitt per kommuntyp
+forskola_medel <- forskola |>
+  group_by(kommuntyp) |>
+  summarise(medel = mean(barn_per_arsarbetare),
+            kommuner = n(),
+            .groups = "drop")
+
+
+# Figur
+forskola_medel |>
+  ggplot(aes(medel, kommuntyp, color = kommuntyp)) +
+  geom_segment(aes(x = 0, xend = medel,
+                   y = kommuntyp, yend = kommuntyp),
+               linewidth = 1) +
+  geom_point(size = 4) +
+  scale_color_manual(values = farger_grupp, guide = "none") +
+  scale_x_continuous(breaks = breaks_width(1),
+                     limits = c(0, NA)) +
+  labs(title = "Personaltäthet i förskolan",
+       subtitle = "Genomsnittligt antal barn per årsarbetare efter kommuntyp, 2025",
+       x = "Barn per årsarbetare",
+       y = NULL,
+       caption = "Källa: Skolverket via Kolada, och Tillväxtverket.") +
+  theme_cks(grid_x = TRUE, grid_y = FALSE)
+
+```
+
+
+
+```{r}
+#| label: aldreomsorg-vantetid
+
+vantetid <- get_values(kpi = "U23401", period = 2025) |>
+  filter(gender == "T", !is.na(value)) |>
+  transmute(llkk = municipality_id,
+            dagar = as.numeric(value)) |>
+  filter(llkk %in% tillvaxt26$llkk, dagar >= 0) |>
+  left_join(tillvaxt26, by = "llkk")
+
+# Kontroll
+kontroll_vantetid <- vantetid |>
+  group_by(kommuntyp6) |>
+  summarise(kommuner = n(),
+            median = median(dagar),
+            .groups = "drop")
+
+# Figur
+vantetid |>
+  ggplot(aes(dagar, fct_reorder(kommuntyp6, dagar, median))) +
+  geom_boxplot(width = 0.45, fill = "grey90",
+               color = cks_colors$dark, outlier.shape = NA) +
+  geom_jitter(height = 0.13, width = 0, size = 1.6,
+              alpha = 0.55, color = cks_colors$dark) +
+  labs(title = "Väntetid till särskilt boende",
+       subtitle = "Antal dagar från ansökan till första erbjudna inflyttning, 2025",
+       x = "Dagar",
+       y = NULL,
+       caption = "Källa: Kolada och Tillväxtverket.") +
+  theme_cks(grid_x = TRUE, grid_y = FALSE)
+```
+
+
+```{r}
+#| label: lov-hemtjanst-karta
+
+# Upphandlingsmyndigheten, maj 2026
+lov <- read_csv2(here("data", "välfärd", "lov_hemtjänst.csv"),
+                 show_col_types = FALSE) |>
+  transmute(kopare = `Namn för köpare`,
+            antal_system = `Antal valfrihetssystem, Antal`,
+            namn = case_when(
+              kopare == "REGION GOTLAND" ~ "GOTLAND",
+              str_detect(kopare, "^KOMMUNALFÖRBUNDET") ~ "NORRTÄLJE",
+              TRUE ~ str_remove(kopare, " KOMMUN$")
+            ))
+
+# Koppla kommunnamn till kommunkoder
+kommunnyckel <- kom_gis |>
+  st_drop_geometry() |>
+  transmute(llkk,
+            namn = str_to_upper(kn_namn)) |>
+  mutate(namn = if_else(namn == "FALUN", "FALU", namn))
+
+# Lägg till genitivformer, t.ex. LINKÖPING -> LINKÖPINGS
+kommunnyckel <- bind_rows(
+  kommunnyckel,
+  kommunnyckel |>
+    mutate(namn = paste0(namn, "S"))
+) |>
+  distinct(namn, .keep_all = TRUE)
+
+lov <- lov |>
+  left_join(kommunnyckel, by = "namn")
+
+# Kontrollera att alla köpare matchats
+kontroll_lov_matchning <- lov |> filter(is.na(llkk))
+stopifnot(!anyNA(lov$llkk))
+
+kontroll_lov_system <- lov |>
+  summarise(kommuner = n_distinct(llkk),
+            system = sum(antal_system))
+
+# Karta
+lov_karta <- kom_gis |>
+  mutate(lov_status = if_else(llkk %in% lov$llkk,
+                             "Med LOV", "Utan LOV"),
+         lov_status = factor(lov_status,
+                             levels = c("Med LOV", "Utan LOV")))
+
+# Andelen kommuner med LOV i respektive kommuntyp
+lov_andel <- lov_karta |>
+  st_drop_geometry() |>
+  distinct(llkk, lov_status) |>
+  left_join(tillvaxt26 |> select(llkk, kommuntyp6), by = "llkk") |>
+  filter(!is.na(kommuntyp6)) |>
+  summarise(andel = mean(lov_status == "Med LOV"),
+            kommuner = n(), .by = kommuntyp6)
+
+# Karta utan legend
+p_karta <- lov_karta |>
+  ggplot() +
+  geom_sf(aes(fill = lov_status),
+          color = "white", linewidth = 0.1) +
+  scale_fill_manual(values = c("Med LOV" = "#376C85",
+                               "Utan LOV" = "#D9DDE0"),
+                    guide = "none") +
+  theme_cks_map()
+
+# Andel med LOV i respektive kommuntyp
+p_andel <- lov_andel |>
+  mutate(kommuntyp6 = fct_reorder(kommuntyp6, andel)) |>
+  ggplot(aes(andel, kommuntyp6)) +
+  geom_col(aes(x = 1), fill = "#D9DDE0", width = 0.6) +
+  geom_col(fill = "#376C85", width = 0.6) +
+  scale_x_continuous(labels = percent_format(),
+                     breaks = seq(0, 1, 0.25),
+                     limits = c(0, 1),
+                     expand = expansion(mult = 0)) +
+  labs(title = "Andel kommuner med LOV",
+       x = NULL, y = NULL) +
+  theme_cks(grid_x = TRUE, grid_y = FALSE) +
+  theme(plot.title = element_text(size = 15, face = "bold"))
+
+# Kombinera
+p_karta + p_andel +
+  plot_layout(widths = c(1, 1.3)) +
+  plot_annotation(
+    title = "Valfrihetssystem i hemtjänsten",
+    subtitle = "Kommuner med annonserade LOV-system, maj 2026",
+    caption = "Källa: Upphandlingsmyndigheten och Tillväxtverket.",
+    theme = theme(
+      plot.title = element_text(size = 24, face = "bold", hjust = 0.5),
+      plot.subtitle = element_text(size = 15, colour = "grey45", hjust = 0.5),
+      plot.caption = element_text(size = 10, colour = "grey45", hjust = 1)
+    )
+  )
+```
+
+
+
+
+```{r}
+#| label: dagligvarubutik-tillganglighet
+
+# Tillväxtverket/Pipos via Kolada, 2025
+dagligvaror <- get_values(kpi = "N07530", period = 2025) |>
+  filter(gender == "T", !is.na(value)) |>
+  transmute(llkk = municipality_id,
+            andel = as.numeric(value)) |>
+  filter(llkk %in% tillvaxt26$llkk) |>
+  left_join(tillvaxt26, by = "llkk") |>
+  mutate(kommuntyp = factor(kommuntyp,
+                            levels = c("Storstadskommuner",
+                                       "Blandade kommuner",
+                                       "Landsbygdskommuner")))
+
+dagligvaror_sammanfattning <- dagligvaror |>
+  group_by(kommuntyp) |>
+  summarise(p10 = quantile(andel, 0.10),
+            median = median(andel),
+            p90 = quantile(andel, 0.90),
+            .groups = "drop")
+
+dagligvaror_sammanfattning |>
+  ggplot(aes(y = fct_rev(kommuntyp), color = kommuntyp)) +
+  geom_segment(aes(x = p10, xend = p90,
+                   yend = fct_rev(kommuntyp)),
+               linewidth = 3, alpha = 0.6) +
+  geom_point(aes(x = median), size = 4) +
+  scale_color_manual(values = farger_grupp, guide = "none") +
+  scale_x_continuous(labels = percent_format(scale = 1),
+                     breaks = breaks_width(10),
+                     limits = c(0, 100)) +
+  labs(title = "Tillgång till dagligvarubutiker",
+       subtitle = "Andel invånare med mindre än 2 km till närmaste butik, 2025",
+       x = "Andel invånare",
+       y = NULL,
+       caption = paste("Linjerna visar 10:e–90:e percentilen,",
+                "punkterna medianen.",
+                "Källa: Tillväxtverket/Pipos via Kolada.")) +
+  theme_cks(grid_x = TRUE, grid_y = FALSE)
+
+```
+

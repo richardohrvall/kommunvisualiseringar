@@ -1,0 +1,304 @@
+---
+title: "Välfärd och service i CKS-kommunerna"
+format:
+  html:
+    toc: false
+execute:
+  echo: false
+  warning: false
+  message: false
+  results: hide
+---
+
+```{r}
+#| label: paket-och-tema
+
+library(tidyverse)
+library(readxl)
+library(janitor)
+library(here)
+library(pxweb)
+library(scales)
+library(rKolada)
+
+knitr::opts_chunk$set(
+  dev = c("ragg_png", "svg"),
+  dpi = 180,
+  echo = FALSE,
+  warning = FALSE,
+  message = FALSE,
+  results = "hide")
+
+source(here("kod", "theme_cks.R"))
+source(here("kod", "gemensamt.R"))
+```
+
+
+
+```{r}
+#| label: hamta-kolada-kontrollerat
+
+hamta_kolada_cks <- function(kpi_id, ar = 2025, kommuner = NULL) {
+  # Ange kommuner för att begränsa hämtningen när riksvärden inte behövs.
+  resultat <- rKolada::get_values(
+    kpi = kpi_id,
+    municipality = kommuner,
+    period = ar,
+    simplify = TRUE)
+
+  if (is.null(resultat) || !is.data.frame(resultat) || nrow(resultat) == 0) {
+    stop(
+      "Kolada returnerade inga uppgifter för ", kpi_id,
+      " år ", ar, ". Kontrollera år, nyckeltal och API-anslutning.")
+  }
+  krav <- c("municipality_id", "value", "gender")
+  if (!all(krav %in% names(resultat))) {
+    stop(
+      "Kolada returnerade oväntade kolumner för ", kpi_id, ": ",
+      paste(names(resultat), collapse = ", "))
+  }
+  resultat
+}
+```
+
+
+
+```{r}
+#| label: data-forskola-cks
+
+# Skolverket via Kolada, 2025. Lägeskommun, alla huvudmän.
+forskola_alla <- hamta_kolada_cks("N11102") |>
+  filter(gender == "T",
+         str_detect(municipality_id, "^[0-9]{4}$"),
+         municipality_id != "0000") |>
+  transmute(
+    llkk = municipality_id,
+    barn_per_arsarbetare = as.numeric(value)) |>
+  filter(!is.na(barn_per_arsarbetare))
+
+if (anyDuplicated(forskola_alla$llkk)) {
+  stop("Dubbla kommunobservationer i förskolestatistiken.")
+}
+
+forskola_riksmedian <- median(
+  forskola_alla$barn_per_arsarbetare, na.rm = TRUE)
+
+forskola_cks <- forskola_alla |>
+  filter(llkk %in% cks_koder) |>
+  mutate(
+    kommun = unname(cks_namn[llkk]),
+    kommun = fct_reorder(kommun, barn_per_arsarbetare))
+
+antal_forskola <- n_distinct(forskola_cks$llkk)
+if (antal_forskola < 12 || anyNA(forskola_cks$kommun) ||
+    any(forskola_cks$barn_per_arsarbetare <= 0)) {
+  stop("För få eller ogiltiga förskoleuppgifter för CKS-kommunerna.")
+}
+```
+
+```{r}
+#| label: graf-forskola-cks
+#| fig-width: 12.4
+#| fig-height: 8.5
+#| out-width: "100%"
+
+p_forskola_cks <- forskola_cks |>
+  ggplot(aes(x = barn_per_arsarbetare, y = kommun)) +
+  geom_vline(
+    xintercept = forskola_riksmedian,
+    colour = cks_colors$coral,
+    linetype = "dashed",
+    linewidth = 0.8) +
+  geom_point(colour = cks_colors$blue, size = 4) +
+  scale_x_continuous(
+    breaks = breaks_width(0.5),
+    labels = label_number(accuracy = 0.1, decimal.mark = ","),
+    expand = expansion(mult = c(0.06, 0.08))) +
+  labs(
+    title = "Personaltäthet i förskolan i CKS-kommunerna",
+    subtitle = paste0(
+      "Inskrivna barn per årsarbetare, 2025. Lägre värde innebär högre personaltäthet.\n",
+      "Streckad linje: medianen bland Sveriges kommuner (",
+      number(forskola_riksmedian, accuracy = 0.1, decimal.mark = ","), ")",
+      if (antal_forskola < length(cks_koder))
+        paste0("\nUppgifter för ", antal_forskola, " av 14 kommuner")
+      else ""),
+    x = "Barn per årsarbetare",
+    y = NULL,
+    caption = "Källa: Skolverket via Kolada (N11102).") +
+  theme_cks(base_size = 14, grid_x = TRUE, grid_y = FALSE) +
+  theme(
+    axis.text.y = element_text(
+      size = 12, face = "bold", color = cks_colors$dark),
+    axis.text.x = element_text(size = 11),
+    plot.margin = margin(13, 20, 13, 16))
+
+p_forskola_cks
+```
+
+
+
+```{r}
+#| label: data-aldreomsorg-cks
+
+# Andel invånare 80+ som får hemtjänst i ordinärt boende
+# respektive bor i särskilt boende, 2025. Kolada/SCB/Socialstyrelsen.
+# N21704 = hemtjänst, N23801 = särskilt boende.
+hamta_aldreomsorg <- function(kpi_id, indikator_namn) {
+  hamta_kolada_cks(kpi_id, kommuner = cks_koder) |>
+    filter(
+      gender == "T",
+      municipality_id %in% cks_koder) |>
+    transmute(
+      llkk = municipality_id,
+      omsorgsform = indikator_namn,
+      andel = as.numeric(value))
+}
+
+aldreomsorg_long <- bind_rows(
+  hamta_aldreomsorg("N21704", "Hemtjänst"),
+  hamta_aldreomsorg("N23801", "Särskilt boende"))
+
+if (anyDuplicated(aldreomsorg_long[c("llkk", "omsorgsform")]) ||
+    any(aldreomsorg_long$andel < 0 | aldreomsorg_long$andel > 100,
+        na.rm = TRUE)) {
+  stop("Kontrollera äldreomsorgsuppgifterna från Kolada.")
+}
+
+aldreomsorg_cks <- aldreomsorg_long |>
+  pivot_wider(names_from = omsorgsform, values_from = andel) |>
+  filter(!is.na(Hemtjänst), !is.na(`Särskilt boende`)) |>
+  mutate(
+    totalt = Hemtjänst + `Särskilt boende`,
+    kommun = unname(cks_namn[llkk]),
+    kommun = fct_reorder(kommun, totalt))
+
+antal_aldreomsorg <- n_distinct(aldreomsorg_cks$llkk)
+if (antal_aldreomsorg < 12 ||
+    anyNA(aldreomsorg_cks$kommun) ||
+    any(aldreomsorg_cks$totalt > 100)) {
+  stop("Kontrollera äldreomsorgsuppgifterna: ",
+       antal_aldreomsorg, " av 14 kommuner har båda måtten.")
+}
+
+aldreomsorg_grafdata <- aldreomsorg_cks |>
+  select(llkk, kommun, Hemtjänst, `Särskilt boende`) |>
+  pivot_longer(
+    cols = c(Hemtjänst, `Särskilt boende`),
+    names_to = "omsorgsform",
+    values_to = "andel") |>
+  mutate(omsorgsform = factor(
+    omsorgsform, levels = c("Hemtjänst", "Särskilt boende")))
+```
+
+```{r}
+#| label: graf-aldreomsorg-cks
+#| fig-width: 12.4
+#| fig-height: 8.5
+#| out-width: "100%"
+
+p_aldreomsorg_cks <- aldreomsorg_grafdata |>
+  ggplot(aes(x = andel, y = kommun, fill = omsorgsform)) +
+  geom_col(width = 0.68) +
+  geom_text(
+    data = aldreomsorg_cks,
+    aes(x = totalt, y = kommun,
+        label = paste0(number(totalt, accuracy = 0.1,
+                              decimal.mark = ","), " %")),
+    inherit.aes = FALSE,
+    hjust = -0.15,
+    size = 3.9,
+    colour = cks_colors$dark) +
+  scale_fill_manual(
+    values = c(
+      "Hemtjänst" = cks_colors$blue,
+      "Särskilt boende" = cks_colors$green),
+    name = NULL) +
+  scale_x_continuous(
+    breaks = breaks_width(5),
+    labels = label_number(suffix = " %", decimal.mark = ","),
+    limits = c(0, max(aldreomsorg_cks$totalt) + 5),
+    expand = expansion(mult = c(0, 0))) +
+  labs(
+    title = "Äldreomsorgens omfattning i CKS-kommunerna",
+    subtitle = paste0(
+      "Andel invånare 80+ med hemtjänst eller i särskilt boende, 2025",
+      if (antal_aldreomsorg < length(cks_koder))
+        paste0("\nUppgifter för ", antal_aldreomsorg,
+               " av 14 kommuner")
+      else ""),
+    x = "Andel invånare 80 år och äldre",
+    y = NULL,
+    caption = paste0(
+      "Källa: SCB och Socialstyrelsen, uppgifter via Kolada ",
+      "(N21704 och N23801). Hemtjänst avser ordinärt boende.")) +
+  theme_cks(base_size = 14, grid_x = TRUE, grid_y = FALSE) +
+  theme(
+    axis.text.y = element_text(
+      size = 12, face = "bold", color = cks_colors$dark),
+    axis.text.x = element_text(size = 11),
+    legend.position = "bottom",
+    legend.text = element_text(size = 12),
+    plot.margin = margin(13, 30, 13, 16))
+
+p_aldreomsorg_cks
+```
+
+
+
+```{r}
+#| label: data-dagligvaror-cks
+
+# Tillväxtverket/Pipos via Kolada; samma indikator som nationellt.
+dagligvaror_cks <- hamta_kolada_cks("N07530", kommuner = cks_koder) |>
+  filter(gender == "T", municipality_id %in% cks_koder) |>
+  transmute(
+    llkk = municipality_id,
+    andel = as.numeric(value)) |>
+  filter(!is.na(andel)) |>
+  mutate(
+    kommun = unname(cks_namn[llkk]),
+    kommun = fct_reorder(kommun, andel))
+
+if (nrow(dagligvaror_cks) == 0 ||
+    anyDuplicated(dagligvaror_cks$llkk) ||
+    any(dagligvaror_cks$andel < 0 | dagligvaror_cks$andel > 100)) {
+  stop("Kontrollera dagligvaruuppgifterna för CKS-kommunerna.")
+}
+
+antal_dagligvaror <- n_distinct(dagligvaror_cks$llkk)
+```
+
+```{r}
+#| label: graf-dagligvaror-cks
+#| fig-width: 12.4
+#| fig-height: 8.5
+#| out-width: "100%"
+
+p_dagligvaror_cks <- dagligvaror_cks |>
+  ggplot(aes(x = andel, y = kommun)) +
+  geom_point(color = cks_colors$blue, size = 4) +
+  scale_x_continuous(
+    breaks = breaks_width(10),
+    labels = label_number(suffix = " %", decimal.mark = ","),
+    limits = c(0, 100),
+    expand = expansion(mult = c(0, 0))) +
+  labs(
+    title = "Tillgång till dagligvarubutiker i CKS-kommunerna",
+    subtitle = paste0(
+      "Andel invånare med mindre än 2 km till närmaste butik, 2025",
+      if (antal_dagligvaror < length(cks_koder))
+        paste0("\nUppgifter för ", antal_dagligvaror, " av 14 kommuner")
+      else ""),
+    x = "Andel invånare",
+    y = NULL,
+    caption = "Källa: Tillväxtverket/Pipos via Kolada.") +
+  theme_cks(base_size = 14, grid_x = TRUE, grid_y = FALSE) +
+  theme(
+    axis.text.y = element_text(
+      size = 12, face = "bold", color = cks_colors$dark),
+    axis.text.x = element_text(size = 11),
+    plot.margin = margin(13, 20, 13, 16))
+
+p_dagligvaror_cks
+```

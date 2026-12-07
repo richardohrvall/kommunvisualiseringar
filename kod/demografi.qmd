@@ -1,0 +1,852 @@
+---
+title: "Demografi i Sveriges kommuner"
+format:
+  html:
+    toc: false
+execute:
+  echo: false
+  warning: false
+  message: false
+  results: hide
+---
+
+```{r}
+#| label: paket-och-tema
+library(tidyverse)
+library(readxl)
+library(janitor)
+library(here)
+library(pxweb)
+library(scales)
+library(ggbeeswarm)
+library(sf)
+library(scico)
+library(cowplot)
+
+knitr::opts_chunk$set(dev = c("ragg_png", "svg"),
+                      dpi = 180,
+                      echo = FALSE, results = "hide",
+                      warning = FALSE, message = FALSE)
+
+source(here("kod", "theme_cks.R"))
+source(here("kod", "gemensamt.R"))
+
+
+```
+
+```{r}
+#| label: data-befolkning
+# Historisk SCB-statistik: kommunindelning 2024, 1950–2024
+bef <- read_csv(here("data", "demografi", "scb_bef_ko_1950_2024_indeln_2024.csv"),
+                col_types = cols(llkk = col_character()))
+
+
+# Folkmängd 2025
+url <- "https://statistikdatabasen.scb.se/api/v2/tables/TAB5557/metadata?lang=sv"
+
+bef_2025 <- pxweb_get_data(
+  url,
+  query = list(Region = pxweb_all(),
+               Civilstand = "SC",
+               Alder = "TotSA",
+               Kon = "TotSa",
+               ContentsCode = "000007ME",
+               Tid = "2025"),
+  column.name.type = "code",
+  variable.value.type = "code") |>
+  as_tibble() |>
+  filter(str_detect(Region, "^[0-9]{4}$")) |>
+  transmute(llkk = Region,
+            ar = as.integer(Tid),
+            folkmangd = as.numeric(value))
+
+# Lägg till 2025 i den historiska serien
+bef <- bind_rows(bef, bef_2025)
+
+
+
+start_ar <- 1975
+
+# Befolkningsutveckling för de tre kommuntyperna
+bef_grupp <- bef |>
+  filter(ar >= start_ar, ar <= 2025) |>
+  left_join(tillvaxt26, by = "llkk") |>
+  group_by(kommuntyp, ar) |>
+  summarise(folkmangd = sum(folkmangd), .groups = "drop") |>
+  group_by(kommuntyp) |>
+  mutate(utv_pct = 100 * (folkmangd / folkmangd[ar == start_ar] - 1)) |>
+  ungroup()
+
+```
+
+
+```{r}
+#| label: graf-befolkning-1975
+#| fig-width: 11
+#| fig-height: 6.2
+
+
+p_bef_1975 <- bef_grupp |>
+  ggplot(aes(x = ar, y = utv_pct, color = kommuntyp)) +
+  geom_hline(yintercept = 0, color = cks_colors$border,
+             linetype = "dashed", linewidth = 0.5) +
+  geom_line(linewidth = 1.6) +
+  geom_text(data = \(d) d |> filter(ar == max(ar)),
+            aes(label = kommuntyp),
+            hjust = 0,
+            nudge_x = 0.8,
+            size = 5.3,
+            show.legend = FALSE) +
+  scale_color_manual(values = farger_grupp) +
+  scale_x_continuous(breaks = c(1975, 1985, 1995, 2005, 2015, 2025),
+                     limits = c(1975, 2040),
+                     expand = expansion(mult = 0)) +
+  scale_y_continuous(breaks = seq(0, 60, 10),
+                     limits = c(-5, 60),
+                     labels = label_number(suffix = " %",
+                                           decimal.mark = ","),
+                     expand = expansion(mult = 0)) +
+  guides(color = "none") +
+  labs(title = "Storstadskommunerna växer snabbare än övriga kommuner",
+       subtitle = "Sammanlagd folkmängd inom tre kommuntyper, 1975–2025. Procentuell förändring sedan 1975",
+       x = "År",
+       y = "Befolkningsförändring",
+       caption = "Källa: SCB och Tillväxtverket. Kommuntyper enligt 2026 års indelning.") +
+  theme_cks(grid_x = TRUE)
+
+p_bef_1975
+
+
+```
+
+
+```{r}
+#| label: graf-storstadskommunerna-vaxer-snabbare-an-ovriga-kommuner
+#| include: false
+bef_grupp6 <- bef |>
+  filter(ar >= 1975, ar <= 2025) |>
+  left_join(tillvaxt26, by = "llkk") |>
+  group_by(kommuntyp6, ar) |>
+  summarise(folkmangd = sum(folkmangd),
+            .groups = "drop") |>
+  group_by(kommuntyp6) |>
+  mutate(utv_pct = 100 * (folkmangd / folkmangd[ar == 1975] - 1)) |>
+  ungroup()
+
+
+p_bef_1975_6 <- bef_grupp6 |>
+  ggplot(aes(x = ar, y = utv_pct, color = kommuntyp6)) +
+  geom_hline(yintercept = 0, color = cks_colors$border,
+             linetype = "dashed", linewidth = 0.5) +
+  geom_line(linewidth = 1.5) +
+  ggrepel::geom_text_repel(
+    data = \(d) d |> filter(ar == max(ar)),
+    aes(label = kommuntyp6),
+    hjust = 0,
+    nudge_x = 1,
+    direction = "y",
+    size = 4.5,
+    box.padding = 0.25,
+    min.segment.length = 0,
+    segment.color = cks_colors$border,
+    max.overlaps = Inf,
+    show.legend = FALSE) +
+  scale_color_manual(values = farger_grupp6) +
+  scale_x_continuous(breaks = c(1975, 1985, 1995, 2005, 2015, 2025),
+                     limits = c(1975, 2050),
+                     expand = expansion(mult = 0)) +
+  scale_y_continuous(breaks = scales::breaks_width(10),
+                     labels = label_number(suffix = " %",
+                                           decimal.mark = ",")) +
+  guides(color = "none") +
+  labs(title = "Storstadskommunerna växer snabbare än övriga kommuner",
+       subtitle = "Sammanlagd folkmängd inom sex kommuntyper, 1975–2025. Procentuell förändring sedan 1975",
+       x = "År",
+       y = "Befolkningsförändring",
+       caption = "Källa: SCB och Tillväxtverket. Kommuntyper enligt 2026 års indelning.") +
+  theme_cks(grid_x = TRUE)
+
+p_bef_1975_6
+
+
+```
+
+
+
+```{r}
+#| label: graf-stora-skillnader-i-befolkningsutveckling-inom-kommuntype
+
+
+p_bef_beeswarm <- bef |>
+  filter(ar %in% c(2000, 2025)) |>
+  select(llkk, ar, folkmangd) |>
+  pivot_wider(names_from = ar, values_from = folkmangd,
+              names_prefix = "bef_") |>
+  mutate(förändring = 100 * (bef_2025 / bef_2000 - 1)) |>
+  left_join(tillvaxt26, by = "llkk") |>
+  mutate(kommuntyp6 = fct_reorder(kommuntyp6, förändring,
+                                 .fun = median)) |>
+  ggplot(aes(x = kommuntyp6, y = förändring,
+             color = kommuntyp6)) +
+  geom_hline(yintercept = 0, color = cks_colors$border,
+             linetype = "dashed", linewidth = 0.6) +
+  geom_quasirandom(width = 0.28, size = 2,
+                   alpha = 0.7) +
+  coord_flip() +
+  scale_color_manual(values = farger_grupp6,
+                     guide = "none") +
+  scale_y_continuous(breaks = breaks_width(20),
+                     labels = label_number(suffix = " %",
+                                           decimal.mark = ",")) +
+  labs(title = "Stora skillnader i befolkningsutveckling inom kommuntyperna",
+       subtitle = "Befolkningsförändring i Sveriges 290 kommuner, 2000–2025",
+       x = NULL,
+       y = "Befolkningsförändring",
+       caption = "Källa: SCB och Tillväxtverket. Kommuntyper enligt 2026 års indelning.") +
+  theme_cks(grid_x = FALSE, grid_y = TRUE)
+
+p_bef_beeswarm
+```
+
+```{r}
+#| label: graf-stora-skillnader-i-befolkningsutveckling-inom-kommuntype-2
+#| include: false
+bef_utv <- bef |>
+  filter(ar %in% c(2000, 2025)) |>
+  select(llkk, ar, folkmangd) |>
+  pivot_wider(names_from = ar, values_from = folkmangd,
+              names_prefix = "bef_") |>
+  mutate(förändring = 100 * (bef_2025 / bef_2000 - 1)) |>
+  left_join(tillvaxt26, by = "llkk")
+
+p_bef_beeswarm <- bef_utv |>
+  mutate(kommuntyp = factor(kommuntyp,
+                            levels = c("Landsbygdskommuner",
+                                       "Blandade kommuner",
+                                       "Storstadskommuner"))) |>
+  ggplot(aes(x = förändring, y = kommuntyp,
+             color = kommuntyp)) +
+  geom_vline(xintercept = 0, color = cks_colors$border,
+             linetype = "dashed", linewidth = 0.6) +
+  geom_quasirandom(orientation = "y", width = 0.28,
+                   size = 2.2, alpha = 0.7) +
+  scale_color_manual(values = farger_grupp,
+                     guide = "none") +
+  scale_x_continuous(breaks = breaks_width(20),
+                     labels = label_number(suffix = " %",
+                                           decimal.mark = ",")) +
+  labs(title = "Stora skillnader i befolkningsutveckling inom kommuntyperna",
+       subtitle = "Befolkningsförändring i Sveriges 290 kommuner, 2000–2025",
+       x = "Befolkningsförändring",
+       y = NULL,
+       caption = "Källa: SCB och Tillväxtverket. Kommuntyper enligt 2026 års indelning.") +
+  theme_cks(grid_x = TRUE, grid_y = FALSE)
+
+p_bef_beeswarm
+
+p_bef_cks <- bef_utv |>
+  filter(llkk %in% cks_koder) |>
+  mutate(kommun = unname(cks_namn[llkk]),
+         kommun = fct_reorder(kommun, förändring)) |>
+  ggplot(aes(x = förändring, y = kommun)) +
+  geom_vline(xintercept = 0, color = cks_colors$border,
+             linetype = "dashed", linewidth = 0.6) +
+  geom_point(color = cks_colors$coral, size = 3) +
+  scale_x_continuous(breaks = breaks_width(10),
+                     labels = label_number(suffix = " %",
+                                           decimal.mark = ",")) +
+  labs(title = "Befolkningsutvecklingen i CKS-kommunerna",
+       subtitle = "Befolkningsförändring 2000–2025",
+       x = "Befolkningsförändring",
+       y = NULL,
+       caption = "Källa: SCB.") +
+  theme_cks(grid_x = TRUE, grid_y = FALSE)
+
+p_bef_cks
+
+```
+
+
+
+```{r}
+#| label: graf-befolkningsforandring-i-sveriges-kommuner
+
+kom_gis <- st_read(here("data", "gis",
+                        "Kommun_Sweref99TM_region.shp"),
+                   quiet = TRUE) |>
+  clean_names() |>
+  mutate(llkk = str_pad(as.character(kn_kod), 4, pad = "0"))
+
+
+
+bef_ko_2000_2025 <- kom_gis |>
+  left_join(
+    bef |>
+      filter(ar %in% c(2000, 2025)) |>
+      select(llkk, ar, folkmangd) |>
+      pivot_wider(names_from = ar, values_from = folkmangd,
+                  names_prefix = "bef_") |>
+      mutate(förändring = 100 * (bef_2025 / bef_2000 - 1)),
+    by = "llkk") |>
+  mutate(klass = cut(förändring,
+                     breaks = c(-Inf, -20, -10, 0, 10, 20, 40, Inf),
+                     labels = c("< −20 %", "−20 till −10 %",
+                                "−10 till 0 %", "0 till 10 %",
+                                "10 till 20 %", "20 till 40 %",
+                                "≥ 40 %"),
+                     right = FALSE))
+
+
+
+karta_klass <- bef_ko_2000_2025 |>
+  ggplot(aes(fill = klass)) +
+  geom_sf(color = "grey65", linewidth = 0.1) +
+  scale_fill_manual(values = c(
+    "< −20 %" = "#08306B",
+    "−20 till −10 %" = "#4292C6",
+    "−10 till 0 %" = "#D9ECF5",
+    "0 till 10 %" = "#F7F4F1",
+    "10 till 20 %" = "#E9C7B0",
+    "20 till 40 %" = "#C96B2C",
+    "≥ 40 %" = "#7F0000"),
+    drop = FALSE,
+    na.value = "grey90",
+    name = "Befolkningsförändring") +
+  coord_sf(datum = NA) +
+  labs(title = "Befolkningsförändring i Sveriges kommuner",
+       subtitle = "2000–2025. Procentuell förändring",
+       caption = "Källa: SCB.") +
+  theme_cks() +
+  theme(axis.title = element_blank(),
+        axis.text = element_blank(),
+        axis.ticks = element_blank(),
+        panel.grid = element_blank(),
+        panel.border = element_blank(),
+        legend.position = "right")
+
+karta_klass
+
+
+
+karta_kont <- bef_ko_2000_2025 |>
+  ggplot(aes(fill = förändring)) +
+  geom_sf(color = "grey65", linewidth = 0.1) +
+  scico::scale_fill_scico(palette = "vik",
+                          labels = scales::label_number(suffix = " %",
+                                                        decimal.mark = ","),
+                          na.value = "grey90",
+                          name = "Befolkningsförändring") +
+  coord_sf(datum = NA) +
+  labs(title = "Befolkningsförändring i Sveriges kommuner",
+       subtitle = "2000–2025. Procentuell förändring",
+       caption = "Källa: SCB.") +
+  theme_cks() +
+  theme(axis.title = element_blank(),
+        axis.text = element_blank(),
+        axis.ticks = element_blank(),
+        panel.grid = element_blank(),
+        panel.border = element_blank(),
+        legend.position = "right")
+
+invisible(karta_kont)
+
+
+
+```
+
+
+
+```{r}
+#| label: graf-andelen-mycket-gamla-varierar-mellan-kommuntyper
+#| include: false
+ald_ko <- read_csv(here("data", "demografi",
+                        "scb_kon_alder_ko_1968_2024.csv"),
+                   col_types = cols(llkk = col_character()))
+
+
+
+ald80_2025 <- pxweb_get_data(
+  "https://statistikdatabasen.scb.se/api/v2/tables/TAB5557/metadata?lang=sv",
+  query = list(Region = pxweb_all(),
+               Civilstand = "SC",
+               Alder = c("80-89", "90-99", "100+10", "TotSA"),
+               Kon = "TotSa",
+               ContentsCode = "000007ME",
+               Tid = "2025"),
+  column.name.type = "code",
+  variable.value.type = "code") |>
+  as_tibble() |>
+  filter(str_detect(Region, "^[0-9]{4}$")) |>
+  mutate(folkmangd = as.numeric(value)) |>
+  group_by(Region, Tid) |>
+  summarise(ald80 = sum(folkmangd[Alder != "TotSA"]),
+            totalt = folkmangd[Alder == "TotSA"],
+            .groups = "drop") |>
+  transmute(llkk = Region, ar = as.integer(Tid),
+            ald80, totalt)
+
+ald_ko |>
+  filter(ar >= 2005, ar <= 2024) |>
+  mutate(ald = parse_number(alder)) |>
+  filter(!is.na(ald)) |>
+  group_by(llkk, ar) |>
+  summarise(ald80 = sum(folkmangd[ald >= 80]),
+            totalt = sum(folkmangd),
+            .groups = "drop") |>
+  bind_rows(ald80_2025) |>
+  left_join(tillvaxt26, by = "llkk") |>
+  group_by(kommuntyp, ar) |>
+  summarise(andel80 = 100 * sum(ald80) / sum(totalt),
+            .groups = "drop") |>
+  ggplot(aes(x = ar, y = andel80, color = kommuntyp)) +
+  geom_line(linewidth = 1.5) +
+  geom_text(data = \(d) d |> filter(ar == max(ar)),
+            aes(label = kommuntyp),
+            hjust = 0, nudge_x = 0.6,
+            size = 5, show.legend = FALSE) +
+  scale_color_manual(values = farger_grupp,
+                     guide = "none") +
+scale_x_continuous(breaks = c(2005, 2010, 2015, 2020, 2025),
+                   limits = c(2005, 2034),
+                   expand = expansion(mult = 0)) +
+scale_y_continuous(breaks = seq(0, 10, 1),
+                   limits = c(0, 10),
+                   labels = label_number(suffix = " %",
+                                         decimal.mark = ","),
+                   expand = expansion(mult = 0)) +
+  labs(title = "Andelen mycket gamla varierar mellan kommuntyper",
+       subtitle = "Andel invånare 80 år och äldre, 2005–2025",
+       x = "År",
+       y = "Andel 80 år och äldre",
+       caption = "Källa: SCB och Tillväxtverket. Kommuntyper enligt 2026 års indelning.") +
+  theme_cks(grid_x = TRUE)
+
+
+
+```
+
+
+```{r}
+#| label: graf-andelen-sma-barn-varierar-mellan-kommuntyper
+#| include: false
+ald0_5_2025 <- pxweb_get_data(
+  "https://statistikdatabasen.scb.se/api/v2/tables/TAB5557/metadata?lang=sv",
+  query = list(Region = pxweb_all(),
+               Civilstand = "SC",
+               Alder = as.character(0:5),
+               Kon = "TotSa",
+               ContentsCode = "000007ME",
+               Tid = "2025"),
+  column.name.type = "code",
+  variable.value.type = "code") |>
+  as_tibble() |>
+  filter(str_detect(Region, "^[0-9]{4}$")) |>
+  group_by(Region, Tid) |>
+  summarise(ald0_5 = sum(as.numeric(value)),
+            .groups = "drop") |>
+  transmute(llkk = Region,
+            ar = as.integer(Tid),
+            ald0_5)
+
+
+ald_ko |>
+  filter(ar >= 2005, ar <= 2024) |>
+  mutate(ald = parse_number(alder)) |>
+  filter(ald %in% 0:5) |>
+  group_by(llkk, ar) |>
+  summarise(ald0_5 = sum(folkmangd),
+            .groups = "drop") |>
+  bind_rows(ald0_5_2025) |>
+  left_join(bef |>
+              select(llkk, ar, totalt = folkmangd),
+            by = c("llkk", "ar")) |>
+  left_join(tillvaxt26, by = "llkk") |>
+  group_by(kommuntyp, ar) |>
+  summarise(andel0_5 = 100 * sum(ald0_5) / sum(totalt),
+            .groups = "drop") |>
+  ggplot(aes(x = ar, y = andel0_5, color = kommuntyp)) +
+  geom_line(linewidth = 1.5) +
+  geom_text(data = \(d) d |> filter(ar == 2025),
+            aes(label = kommuntyp),
+            hjust = 0, nudge_x = 0.6,
+            size = 5, show.legend = FALSE) +
+  scale_color_manual(values = farger_grupp,
+                     guide = "none") +
+  scale_x_continuous(breaks = c(2005, 2010, 2015, 2020, 2025),
+                     limits = c(2005, 2034),
+                     expand = expansion(mult = 0)) +
+  scale_y_continuous(breaks = seq(0, 10, 1),
+                     limits = c(0, 10),
+                     labels = label_number(suffix = " %",
+                                           decimal.mark = ","),
+                     expand = expansion(mult = 0)) +
+  labs(title = "Andelen små barn varierar mellan kommuntyper",
+       subtitle = "Andel invånare 0–5 år, 2005–2025",
+       x = "År",
+       y = "Andel 0–5 år",
+       caption = "Källa: SCB och Tillväxtverket. Kommuntyper enligt 2026 års indelning.") +
+  theme_cks(grid_x = TRUE)
+
+
+```
+
+
+```{r}
+#| label: graf-forandringen-i-andelen-sma-barn
+#| include: false
+
+ald_ko |>
+  filter(ar >= 2005, ar <= 2024) |>
+  mutate(ald = parse_number(alder)) |>
+  filter(ald %in% 0:5) |>
+  group_by(llkk, ar) |>
+  summarise(ald0_5 = sum(folkmangd),
+            .groups = "drop") |>
+  bind_rows(ald0_5_2025) |>
+  left_join(bef |>
+              select(llkk, ar, totalt = folkmangd),
+            by = c("llkk", "ar")) |>
+  left_join(tillvaxt26, by = "llkk") |>
+  group_by(kommuntyp, ar) |>
+  summarise(andel0_5 = 100 * sum(ald0_5) / sum(totalt),
+            .groups = "drop") |>
+  group_by(kommuntyp) |>
+  mutate(förändring = andel0_5 - andel0_5[ar == 2005]) |>
+  ungroup() |>
+  ggplot(aes(x = ar, y = förändring, color = kommuntyp)) +
+  geom_hline(yintercept = 0, color = cks_colors$border,
+             linetype = "dashed", linewidth = 0.6) +
+  geom_line(linewidth = 1.5) +
+  geom_text(data = \(d) d |> filter(ar == 2025),
+            aes(label = kommuntyp),
+            hjust = 0, nudge_x = 0.6,
+            size = 5, show.legend = FALSE) +
+  scale_color_manual(values = farger_grupp,
+                     guide = "none") +
+  scale_x_continuous(breaks = c(2005, 2010, 2015, 2020, 2025),
+                     limits = c(2005, 2034),
+                     expand = expansion(mult = 0)) +
+  scale_y_continuous(breaks = breaks_width(0.25),
+                     labels = label_number(decimal.mark = ",")) +
+  labs(title = "Förändringen i andelen små barn",
+       subtitle = "Andel invånare 0–5 år, förändring sedan 2005",
+       x = "År",
+       y = "Förändring (procentenheter)",
+       caption = "Källa: SCB och Tillväxtverket. Kommuntyper enligt 2026 års indelning.") +
+  theme_cks(grid_x = TRUE)
+
+```
+
+
+```{r}
+#| label: graf-yngre-och-aldre-invanare-i-olika-kommuntyper
+
+
+ald_ko |>
+  filter(ar >= 2000, ar <= 2024) |>
+  mutate(ald = parse_number(alder)) |>
+  filter(!is.na(ald)) |>
+  group_by(llkk, ar) |>
+  summarise(ald0_5 = sum(folkmangd[ald %in% 0:5]),
+            ald80 = sum(folkmangd[ald >= 80]),
+            .groups = "drop") |>
+  left_join(bef |>
+              select(llkk, ar, totalt = folkmangd),
+            by = c("llkk", "ar")) |>
+  bind_rows(
+    bef |>
+      filter(ar == 2025) |>
+      select(llkk, ar, totalt = folkmangd) |>
+      left_join(ald0_5_2025, by = c("llkk", "ar")) |>
+      left_join(ald80_2025 |>
+                  select(llkk, ar, ald80),
+                by = c("llkk", "ar"))) |>
+  pivot_longer(cols = c(ald0_5, ald80),
+               names_to = "aldergrupp",
+               values_to = "antal") |>
+  mutate(aldergrupp = recode(aldergrupp,
+                             "ald0_5" = "0–5 år",
+                             "ald80" = "80 år och äldre")) |>
+  left_join(tillvaxt26, by = "llkk") |>
+  mutate(kommuntyp = factor(kommuntyp,
+                            levels = c("Storstadskommuner",
+                                       "Blandade kommuner",
+                                       "Landsbygdskommuner"))) |>
+  group_by(kommuntyp, ar, aldergrupp) |>
+  summarise(andel = 100 * sum(antal) / sum(totalt),
+            .groups = "drop") |>
+  ggplot(aes(x = ar, y = andel, color = aldergrupp)) +
+  geom_line(linewidth = 1.5) +
+  facet_wrap(~kommuntyp, nrow = 1) +
+  scale_color_manual(values = c("0–5 år" = cks_colors$coral,
+                                "80 år och äldre" = cks_colors$blue)) +
+  scale_x_continuous(breaks = c(2000, 2010, 2020, 2025),
+                     limits = c(2000, 2025),
+                     expand = expansion(mult = 0)) +
+  scale_y_continuous(breaks = seq(0, 10, 2),
+                     limits = c(0, 10),
+                     labels = label_number(suffix = " %",
+                                           decimal.mark = ","),
+                     expand = expansion(mult = 0)) +
+  labs(title = "Yngre och äldre invånare i olika kommuntyper",
+       subtitle = "Andel invånare 0–5 år och 80 år och äldre, 2000–2025",
+       x = "År",
+       y = "Andel av befolkningen",
+       color = NULL,
+       caption = "Källa: SCB och Tillväxtverket. Kommuntyper enligt 2026 års indelning.") +
+  theme_cks(grid_x = TRUE) +
+  theme(strip.text = element_text(face = "bold", size = 15),
+        legend.position = "bottom",
+        panel.spacing.x = grid::unit(3, "lines"),
+        axis.text.x = element_text(size = rel(0.85)))
+
+```
+
+
+
+
+```{r}
+#| label: graf-den-demografiska-forsorjningskvoten-i-olika-kommuntyper
+
+forsorjningskvot <- pxweb_get_data(
+  "https://statistikdatabasen.scb.se/api/v2/tables/TAB4642/metadata?lang=sv",
+  query = list(Region = pxweb_all(),
+               ContentsCode = "00000708",
+               Tid = pxweb_all()),
+  column.name.type = "code",
+  variable.value.type = "code") |>
+  as_tibble() |>
+  filter(str_detect(Region, "^[0-9]{4}$")) |>
+  transmute(llkk = Region,
+            ar = as.integer(Tid),
+            kvot = as.numeric(value))
+
+
+forsorjningskvot |>
+  left_join(tillvaxt26, by = "llkk") |>
+  group_by(kommuntyp, ar) |>
+  summarise(kvot = median(kvot, na.rm = TRUE) / 100,
+            .groups = "drop") |>
+  ggplot(aes(x = ar, y = kvot, color = kommuntyp)) +
+  geom_line(linewidth = 1.5) +
+  geom_text(data = \(d) d |> filter(ar == 2025),
+            aes(label = kommuntyp),
+            hjust = 0, nudge_x = 0.6,
+            size = 5, show.legend = FALSE) +
+  scale_color_manual(values = farger_grupp,
+                     guide = "none") +
+  scale_x_continuous(breaks = seq(2000, 2025, 5),
+                     limits = c(2000, 2033),
+                     expand = expansion(mult = 0)) +
+  scale_y_continuous(breaks = seq(0.6, 1, 0.1),
+                     limits = c(0.6, 1),
+                     labels = label_number(accuracy = 0.1,
+                                           decimal.mark = ","),
+                     expand = expansion(mult = 0)) +
+  labs(title = "Den demografiska försörjningskvoten i olika kommuntyper",
+       subtitle = "Medianvärde bland kommunerna, 2000–2025",
+       x = "År",
+       y = "Demografisk försörjningskvot",
+       caption = "Källa: SCB och Tillväxtverket. Kommuntyper enligt 2026 års indelning.") +
+  theme_cks(grid_x = TRUE)
+
+
+```
+
+
+```{r}
+#| label: graf-forsorjningskvoten-forandras-pa-olika-satt
+kvot_data <- pxweb_get(
+  "https://statistikdatabasen.scb.se/api/v2/tables/TAB4642/metadata?lang=sv",
+  query = list(Region = pxweb_all(),
+               ContentsCode = pxweb_all(),
+               Tid = c("2000", "2025")))
+
+
+
+as.data.frame(kvot_data, column.name.type = "code",
+              variable.value.type = "code") |>
+  as_tibble() |>
+  mutate(komponent = as.data.frame(kvot_data,
+                                   column.name.type = "code",
+                                   variable.value.type = "text")$ContentsCode) |>
+  filter(str_detect(Region, "^[0-9]{4}$"),
+         str_detect(komponent, "från")) |>
+  transmute(llkk = Region,
+            ar = as.integer(Tid),
+            komponent = if_else(str_detect(komponent, "äldre"),
+                                "Äldre 65+", "Yngre 0–19"),
+            kvot = as.numeric(value) / 100) |>
+  left_join(tillvaxt26, by = "llkk") |>
+  group_by(kommuntyp, komponent, ar) |>
+  summarise(kvot = median(kvot, na.rm = TRUE),
+            .groups = "drop") |>
+  pivot_wider(names_from = ar, values_from = kvot,
+              names_prefix = "kvot_") |>
+  mutate(kommuntyp = factor(kommuntyp,
+                            levels = c("Landsbygdskommuner",
+                                       "Blandade kommuner",
+                                       "Storstadskommuner")),
+         komponent = factor(komponent,
+                            levels = c("Yngre 0–19", "Äldre 65+"))) |>
+  ggplot(aes(y = kommuntyp)) +
+  geom_segment(aes(x = kvot_2000, xend = kvot_2025,
+                   yend = kommuntyp),
+               color = cks_colors$border, linewidth = 2.5) +
+  geom_point(aes(x = kvot_2000, color = "2000"), size = 4) +
+  geom_point(aes(x = kvot_2025, color = "2025"), size = 4) +
+  facet_wrap(vars(komponent), nrow = 1) +
+  scale_color_manual(values = c("2000" = cks_colors$blue,
+                                "2025" = cks_colors$coral)) +
+  scale_x_continuous(breaks = breaks_width(0.1),
+                     labels = label_number(accuracy = 0.1,
+                                           decimal.mark = ",")) +
+  labs(title = "Försörjningskvoten förändras på olika sätt",
+       subtitle = "Medianvärde bland kommunerna, 2000 och 2025",
+       x = "Demografisk försörjningskvot",
+       y = NULL,
+       color = NULL,
+       caption = "Källa: SCB och Tillväxtverket. Kommuntyper enligt 2026 års indelning.") +
+  theme_cks(grid_x = TRUE, grid_y = FALSE) +
+  theme(strip.text = element_text(face = "bold", size = 15),
+        legend.position = "bottom",
+        panel.spacing.x = grid::unit(2, "lines"))
+
+```
+
+
+
+```{r}
+#| label: graf-befolkningens-aldersstruktur-skiljer-sig-mellan-kommunty
+ald_ko_2025 <- pxweb_get_data(
+  "https://statistikdatabasen.scb.se/api/v2/tables/TAB5557/metadata?lang=sv",
+  query = list(Region = pxweb_all(),
+               Civilstand = "SC",
+               Alder = c(as.character(0:99), "100+10"),
+               Kon = c("1", "2"),
+               ContentsCode = "000007ME",
+               Tid = "2025"),
+  column.name.type = "code",
+  variable.value.type = "code") |>
+  as_tibble() |>
+  filter(str_detect(Region, "^[0-9]{4}$")) |>
+  transmute(llkk = Region,
+            alder = parse_number(Alder),
+            kon = Kon,
+            folkmangd = as.numeric(value))
+
+
+ald_ko_2025 |>
+  left_join(tillvaxt26, by = "llkk") |>
+  mutate(aldersgrupp = if_else(alder >= 95, "95+",
+                             paste0(5 * (alder %/% 5), "–",
+                                    5 * (alder %/% 5) + 4)),
+       aldersgrupp = factor(aldersgrupp,
+                            levels = c(paste0(seq(0, 90, 5), "–",
+                                              seq(4, 94, 5)), "95+")),
+       kon = recode(kon, "1" = "Män", "2" = "Kvinnor"),
+       kommuntyp = factor(kommuntyp,
+                          levels = c("Storstadskommuner",
+                                     "Blandade kommuner",
+                                     "Landsbygdskommuner"))) |>
+  group_by(kommuntyp, aldersgrupp, kon) |>
+  summarise(antal = sum(folkmangd, na.rm = TRUE),
+            .groups = "drop") |>
+  group_by(kommuntyp) |>
+  mutate(andel = 100 * antal / sum(antal),
+         andel = if_else(kon == "Kvinnor", -andel, andel)) |>
+  ungroup() |>
+  ggplot(aes(x = andel, y = aldersgrupp, fill = kon)) +
+  geom_col(width = 0.9, orientation = "y") +
+  geom_vline(xintercept = 0, color = cks_colors$dark,
+             linewidth = 0.4) +
+  facet_wrap(vars(kommuntyp), nrow = 1) +
+  scale_fill_manual(values = c("Män" = cks_colors$blue,
+                               "Kvinnor" = cks_colors$coral)) +
+  scale_x_continuous(breaks = seq(-4, 4, 2),
+                     limits = c(-5, 5),
+                     labels = \(x) paste0(abs(x), " %"),
+                     expand = expansion(mult = 0)) +
+  labs(title = "Befolkningens åldersstruktur skiljer sig mellan kommuntyper",
+       subtitle = "Befolkningspyramider efter kommuntyp, 2025",
+       x = "Andel av befolkningen",
+       y = "Ålder",
+       fill = NULL,
+       caption = "Källa: SCB och Tillväxtverket. Kommuntyper enligt 2026 års indelning.") +
+  theme_cks(grid_x = TRUE, grid_y = FALSE) +
+  theme(strip.text = element_text(face = "bold", size = 15),
+        legend.position = "bottom",
+        panel.spacing.x = grid::unit(2, "lines"))
+
+
+```
+
+
+
+```{r}
+#| label: graf-andelen-utrikes-fodda-har-okat-i-alla-kommuntyper
+
+fod_ko <- bind_rows(
+  pxweb_get_data(
+    "https://statistikdatabasen.scb.se/api/v2/tables/TAB6030/metadata?lang=sv",
+    query = list(Region = pxweb_all(),
+                 Fodelseregion = c("TOTfod", "SE"),
+                 Kon = "1+2",
+                 ContentsCode = pxweb_all(),
+                 Tid = pxweb_all()),
+    column.name.type = "code",
+    variable.value.type = "code") |>
+    as_tibble(),
+
+  pxweb_get_data(
+    "https://statistikdatabasen.scb.se/api/v2/tables/TAB6646/metadata?lang=sv",
+    query = list(Region = pxweb_all(),
+                 Fodelseregion = c("TOTfod", "SE"),
+                 Kon = "TotSa",
+                 ContentsCode = pxweb_all(),
+                 Tid = "2025"),
+    column.name.type = "code",
+    variable.value.type = "code") |>
+    as_tibble()
+) |>
+  filter(str_detect(Region, "^[0-9]{4}$")) |>
+  select(llkk = Region, ar = Tid, Fodelseregion, value) |>
+  pivot_wider(names_from = Fodelseregion, values_from = value) |>
+  transmute(llkk, ar = as.integer(ar),
+            totalt = as.numeric(TOTfod),
+            utrikes_fodda = as.numeric(TOTfod) - as.numeric(SE))
+
+
+
+fod_ko |>
+  left_join(tillvaxt26, by = "llkk") |>
+  group_by(kommuntyp, ar) |>
+  summarise(andel = 100 * sum(utrikes_fodda, na.rm = TRUE) /
+              sum(totalt, na.rm = TRUE),
+            .groups = "drop") |>
+  ggplot(aes(x = ar, y = andel, color = kommuntyp)) +
+  geom_line(linewidth = 1.5) +
+  geom_text(data = \(d) d |> filter(ar == 2025),
+            aes(label = kommuntyp),
+            hjust = 0, nudge_x = 0.6,
+            size = 5, show.legend = FALSE) +
+  scale_color_manual(values = farger_grupp,
+                     guide = "none") +
+  scale_x_continuous(breaks = seq(2000, 2025, 5),
+                     limits = c(2000, 2034),
+                     expand = expansion(mult = 0)) +
+  scale_y_continuous(breaks = seq(0, 35, 5),
+                     limits = c(0, 35),
+                     labels = label_number(suffix = " %",
+                                           decimal.mark = ","),
+                     expand = expansion(mult = 0)) +
+  labs(title = "Andelen utrikes födda har ökat i alla kommuntyper",
+       subtitle = "Andel av befolkningen född utanför Sverige, 2000–2025",
+       x = "År",
+       y = "Andel utrikes födda",
+       caption = "Källa: SCB och Tillväxtverket. Kommuntyper enligt 2026 års indelning.") +
+  theme_cks(grid_x = TRUE)
+
+
+```
+

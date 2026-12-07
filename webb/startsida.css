@@ -1,0 +1,346 @@
+/* Sveriges 290 kommuner – startsida
+   Gäller endast index.qmd. Temasidornas utseende påverkas inte.
+   Kartan ligger i ett eget lager och kan därför inte trycka ihop texten. */
+
+/* Grundlayout */
+.quarto-title-block { display: none; }
+#quarto-document-content {
+  width: 100%;
+  min-width: 0;
+  padding-top: 0 !important;
+  padding-bottom: 0;
+}
+.kommun-startsida,
+.kommun-startsida * { box-sizing: border-box; }
+.kommun-startsida {
+  --kommun-ink: #213940;
+  --kommun-muted: #60737a;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  color: var(--kommun-ink);
+  font-family: inherit;
+}
+
+/* Förstasidans stora bildfält */
+.kommun-hero {
+  position: relative;
+  display: block;
+  isolation: isolate;
+  width: 100%;
+  max-width: 1440px;
+  min-height: 610px;
+  margin: 0 auto;
+  padding: clamp(52px, 6vw, 88px) clamp(36px, 6vw, 88px);
+  overflow: hidden;
+  border-radius: 0 0 5px 5px;
+  background: linear-gradient(115deg, #162e3a 0%, #294b54 63%, #326369 100%);
+}
+.kommun-hero::before {
+  content: "";
+  position: absolute;
+  z-index: 0;
+  inset: 0;
+  pointer-events: none;
+  background:
+    radial-gradient(ellipse at 86% 54%, rgba(139,204,205,.18), transparent 40%),
+    radial-gradient(ellipse at 13% 10%, rgba(103,149,162,.15), transparent 46%);
+}
+
+/* Texten får sin egen fasta yta oberoende av kartans storlek */
+.kommun-hero-text {
+  position: relative;
+  z-index: 2;
+  display: block;
+  width: 58%;
+  max-width: 720px;
+  min-width: 0;
+  padding: 18px 0;
+  text-align: left;
+}
+.kommun-hero-text > * {
+  position: relative;
+  max-width: 100%;
+  word-spacing: normal;
+  white-space: normal;
+}
+.kommun-overline {
+  display: block;
+  margin: 0 0 34px;
+  color: #b7d2d7;
+  font-size: .75rem;
+  font-weight: 720;
+  line-height: 1.6;
+  letter-spacing: .14em;
+  text-transform: uppercase;
+}
+.kommun-overline span { margin: 0 .45rem; opacity: .68; }
+
+h1.kommun-huvudtitel {
+  display: block;
+  max-width: 700px;
+  margin: 0 0 30px !important;
+  padding: 0;
+  border: 0 !important;
+  color: #fff !important;
+  font-size: clamp(2.6rem, 5vw, 5rem) !important;
+  font-weight: 650;
+  line-height: 1.12 !important;
+  letter-spacing: -.025em !important;
+  word-spacing: normal !important;
+  overflow-wrap: normal;
+  text-wrap: balance;
+}
+h1.kommun-huvudtitel .header-section-number,
+h1.kommun-huvudtitel a.anchorjs-link { display: none !important; }
+
+p.kommun-undertitel {
+  display: block;
+  max-width: 610px;
+  margin: 0 0 24px !important;
+  color: #f0f3f2;
+  font-size: clamp(1.2rem, 2vw, 1.75rem) !important;
+  font-weight: 400;
+  line-height: 1.45 !important;
+  letter-spacing: normal !important;
+  word-spacing: normal !important;
+}
+p.kommun-hero-beskrivning {
+  display: block;
+  max-width: 550px;
+  margin: 0 0 36px !important;
+  color: #d3e2e4;
+  font-size: 1.03rem !important;
+  font-weight: 400;
+  line-height: 1.7 !important;
+  letter-spacing: normal !important;
+  word-spacing: normal !important;
+}
+a.kommun-hero-lank {
+  display: inline-flex;
+  align-items: center;
+  gap: 20px;
+  max-width: 100%;
+  padding: 12px 0 10px;
+  border-bottom: 1px solid rgba(222,239,239,.65);
+  color: #fff !important;
+  font-size: .94rem;
+  font-weight: 600;
+  line-height: 1.5;
+  letter-spacing: normal;
+  text-decoration: none !important;
+}
+a.kommun-hero-lank span { font-size: 1.25rem; font-weight: 400; }
+a.kommun-hero-lank:hover,
+a.kommun-hero-lank:focus-visible {
+  color: #d4eff0 !important;
+  border-bottom-color: #fff;
+}
+
+/* Kartillustrationen placeras fritt i högerkant, inte som en grid-kolumn */
+.kommun-hero-karta {
+  position: absolute;
+  z-index: 1;
+  top: 4%;
+  right: 3%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 37%;
+  height: 92%;
+  min-width: 0;
+  pointer-events: none;
+  opacity: .9;
+  filter: drop-shadow(0 10px 24px rgba(0,0,0,.13));
+}
+.kommun-hero-karta p {
+  display: flex;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  align-items: center;
+  justify-content: center;
+}
+.kommun-hero-karta img,
+.kommun-hero-karta .kommun-karta {
+  display: block;
+  width: auto;
+  height: auto;
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+}
+
+/* Innehåll och temakort */
+.kommun-innehall {
+  max-width: 1235px;
+  padding: 0 clamp(26px, 5vw, 70px) 90px;
+  margin: 0 auto;
+}
+.kommun-sektionsrubrik {
+  margin: 80px 0 13px;
+  padding: 0;
+  border: 0;
+  color: #243f48;
+  font-size: clamp(1.75rem, 3vw, 2.5rem);
+  font-weight: 620;
+  line-height: 1.2;
+  letter-spacing: -.025em;
+}
+.kommun-sektionsingress {
+  max-width: 750px;
+  margin: 0 0 30px;
+  color: #526b73;
+  font-size: 1.07rem;
+  line-height: 1.6;
+}
+.kommun-teman {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+}
+.kommun-tema {
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: flex-start;
+  min-width: 0;
+  min-height: 220px;
+  padding: 26px 26px 25px;
+  overflow: hidden;
+  border-radius: 3px;
+  color: #fff !important;
+  text-decoration: none !important;
+  transition: transform 170ms ease, filter 170ms ease;
+}
+.kommun-tema::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: -55% -25% -40% 40%;
+  pointer-events: none;
+  background: repeating-radial-gradient(ellipse at center,
+    transparent 0, transparent 15px,
+    rgba(255,255,255,.07) 16px, transparent 17px);
+  transform: rotate(-17deg);
+}
+.kommun-tema:hover,
+.kommun-tema:focus-visible { transform: translateY(-4px); filter: brightness(1.08); }
+.kommun-tema:focus-visible { outline: 3px solid #fff; outline-offset: -5px; }
+.kommun-tema-1 { background: #394348; }
+.kommun-tema-2 { background: #376879; }
+.kommun-tema-3 { background: #6a535c; }
+.kommun-tema-4 { background: #356e6c; }
+.kommun-tema-5 { background: #776343; }
+.kommun-tema-6 { background: #67566f; }
+.kommun-tema-nummer {
+  display: block;
+  margin-bottom: 27px;
+  color: rgba(255,255,255,.79);
+  font-size: .69rem;
+  font-weight: 720;
+  letter-spacing: .115em;
+}
+.kommun-tema-rubrik {
+  display: block;
+  margin-bottom: 14px;
+  font-size: 1.48rem;
+  font-weight: 620;
+  line-height: 1.2;
+  letter-spacing: -.018em;
+}
+.kommun-tema-beskrivning {
+  display: block;
+  max-width: 280px;
+  margin-right: 20px;
+  color: rgba(255,255,255,.9);
+  font-size: .88rem;
+  line-height: 1.55;
+}
+.kommun-tema-pil {
+  position: absolute;
+  right: 24px;
+  bottom: 20px;
+  color: rgba(255,255,255,.92);
+  font-size: 1.45rem;
+  font-weight: 400;
+}
+/* Om materialet: egen, konsekvent typografi som inte ärver
+   den stora rubrik-/ingress-stilen från startsidans övriga delar. */
+.kommun-om {
+  max-width: 900px;
+  margin-top: 30px;
+  padding-top: 4px;
+  border-top: 1px solid #dfe7e7;
+  font-size: 16px;
+  font-weight: 400;
+  line-height: 1.7;
+}
+.kommun-startsida .kommun-om h2.kommun-sektionsrubrik {
+  margin: 38px 0 14px !important;
+  font-size: clamp(24px, 2.4vw, 34px) !important;
+  font-weight: 620 !important;
+  line-height: 1.25 !important;
+  letter-spacing: -.02em !important;
+}
+.kommun-startsida .kommun-om p {
+  max-width: 800px;
+  margin: 0 0 16px;
+  color: #526870;
+  font-size: 16px !important;
+  font-weight: 400 !important;
+  line-height: 1.7 !important;
+  letter-spacing: normal !important;
+}
+.kommun-startsida .kommun-om p.kommun-arbetsversion {
+  color: #66777b !important;
+  font-size: 14px !important;
+  font-weight: 400 !important;
+  line-height: 1.6 !important;
+  margin-top: 18px;
+}
+
+/* Mindre skärmar */
+@media (max-width: 1080px) {
+  .kommun-hero { min-height: 550px; padding: 54px 46px; }
+  .kommun-hero-text { width: 61%; }
+  h1.kommun-huvudtitel { font-size: clamp(2.35rem, 5vw, 4rem) !important; }
+  .kommun-hero-karta { right: 2%; width: 35%; }
+  .kommun-teman { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 760px) {
+  .kommun-hero {
+    min-height: 670px;
+    padding: 46px 28px 240px;
+  }
+  .kommun-hero-text { width: 100%; max-width: 100%; padding: 0; }
+  h1.kommun-huvudtitel {
+    max-width: 100%;
+    font-size: clamp(2.55rem, 9.5vw, 4rem) !important;
+  }
+  p.kommun-undertitel { font-size: clamp(1.15rem, 4.2vw, 1.45rem) !important; }
+  .kommun-hero-karta {
+    top: auto;
+    right: -2%;
+    bottom: -90px;
+    width: 55%;
+    height: 350px;
+    opacity: .32;
+  }
+  .kommun-teman { grid-template-columns: 1fr; }
+  .kommun-tema { min-height: 175px; }
+  .kommun-tema-nummer { margin-bottom: 17px; }
+  .kommun-innehall { padding: 0 22px 65px; }
+  .kommun-sektionsrubrik { margin-top: 48px; }
+}
+@media (max-width: 430px) {
+  .kommun-hero { padding: 38px 23px 205px; min-height: 635px; }
+  h1.kommun-huvudtitel { font-size: clamp(2.3rem, 10.1vw, 3.2rem) !important; }
+  p.kommun-hero-beskrivning { margin-bottom: 25px !important; }
+  .kommun-overline { font-size: .68rem; letter-spacing: .1em; margin-bottom: 26px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .kommun-tema { transition: none; }
+}

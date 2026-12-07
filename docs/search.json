@@ -1,0 +1,44 @@
+[
+  {
+    "objectID": "kod/socioekonomi_cks.html#ekonomiskt-bistånd",
+    "href": "kod/socioekonomi_cks.html#ekonomiskt-bistånd",
+    "title": "Socioekonomi i CKS-kommunerna",
+    "section": "Ekonomiskt bistånd",
+    "text": "Ekonomiskt bistånd"
+  },
+  {
+    "objectID": "index.html",
+    "href": "index.html",
+    "title": "Sveriges 290 kommuner",
+    "section": "",
+    "text": "CKS / KOMMUNVISUALISERINGAR\n\n\n\n\nLikheter, skillnader och förändring över tid\n\n\nKartor och diagram om befolkning, arbetsmarknad, ekonomi, livsvillkor, välfärd och demokrati.\n\nUtforska innehållet ↓\n\n\n\n\n\n\n\n\n\n\nSex perspektiv på kommunernas förutsättningar och utveckling. Välj ett område för att se alla grafer.\n\n\n 01 / BEFOLKNING Demografi Befolkningsutveckling, åldersstruktur och migration. ↗   02 / ARBETE Arbetsmarknad Sysselsättning, pendling och näringsstruktur. ↗   03 / RESURSER Ekonomi Skattekraft, soliditet och kommunernas skulder. ↗   04 / LIVSVILLKOR Socioekonomi Utbildning, inkomster och ekonomisk utsatthet. ↗   05 / VARDAGSLIV Välfärd och service Äldreomsorg, valfrihet och tillgång till service. ↗   06 / POLITIK Demokrati Valdeltagande, partistöd och representation. ↗ \n\n\n\n\n\nSamma sex teman, med fokus på Östergötlands 13 kommuner och Tranås. Se alla grafer och jämför kommunernas förutsättningar och utveckling.\n\n\n CKS / 01 Demografi Befolkningsutveckling, barn och äldre. ↗   CKS / 02 Arbetsmarknad Sysselsättning, näringsstruktur och pendling. ↗   CKS / 03 Ekonomi Skattekraft, soliditet, låneskuld och skattesatser. ↗   CKS / 04 Socioekonomi Utbildning, inkomster och ekonomiskt bistånd. ↗   CKS / 05 Välfärd och service Förskola, äldreomsorg och tillgång till dagligvarubutik. ↗   CKS / 06 Demokrati Valdeltagande och partiernas väljarstöd. ↗ \n\n\n\n\nVisualiseringarna omfattar Sveriges 290 kommuner med jämförelser mellan kommuntyper och utveckling över tid. Kommuntypsindelningen avser 2026 och hålls konstant även i historiska jämförelser. Källor och årtal anges under respektive figur.\n\nMaterialet är en arbetsversion. Uppgifterna behöver kvalitetssäkras inför offentlig publicering."
+  },
+  {
+    "objectID": "index.html#utforska-sveriges-kommuner",
+    "href": "index.html#utforska-sveriges-kommuner",
+    "title": "Sveriges 290 kommuner",
+    "section": "",
+    "text": "Sex perspektiv på kommunernas förutsättningar och utveckling. Välj ett område för att se alla grafer.\n\n\n 01 / BEFOLKNING Demografi Befolkningsutveckling, åldersstruktur och migration. ↗   02 / ARBETE Arbetsmarknad Sysselsättning, pendling och näringsstruktur. ↗   03 / RESURSER Ekonomi Skattekraft, soliditet och kommunernas skulder. ↗   04 / LIVSVILLKOR Socioekonomi Utbildning, inkomster och ekonomisk utsatthet. ↗   05 / VARDAGSLIV Välfärd och service Äldreomsorg, valfrihet och tillgång till service. ↗   06 / POLITIK Demokrati Valdeltagande, partistöd och representation. ↗"
+  },
+  {
+    "objectID": "index.html#utforska-cks-kommunerna",
+    "href": "index.html#utforska-cks-kommunerna",
+    "title": "Sveriges 290 kommuner",
+    "section": "",
+    "text": "Samma sex teman, med fokus på Östergötlands 13 kommuner och Tranås. Se alla grafer och jämför kommunernas förutsättningar och utveckling.\n\n\n CKS / 01 Demografi Befolkningsutveckling, barn och äldre. ↗   CKS / 02 Arbetsmarknad Sysselsättning, näringsstruktur och pendling. ↗   CKS / 03 Ekonomi Skattekraft, soliditet, låneskuld och skattesatser. ↗   CKS / 04 Socioekonomi Utbildning, inkomster och ekonomiskt bistånd. ↗   CKS / 05 Välfärd och service Förskola, äldreomsorg och tillgång till dagligvarubutik. ↗   CKS / 06 Demokrati Valdeltagande och partiernas väljarstöd. ↗"
+  },
+  {
+    "objectID": "index.html#om-materialet",
+    "href": "index.html#om-materialet",
+    "title": "Sveriges 290 kommuner",
+    "section": "",
+    "text": "Visualiseringarna omfattar Sveriges 290 kommuner med jämförelser mellan kommuntyper och utveckling över tid. Kommuntypsindelningen avser 2026 och hålls konstant även i historiska jämförelser. Källor och årtal anges under respektive figur.\n\nMaterialet är en arbetsversion. Uppgifterna behöver kvalitetssäkras inför offentlig publicering."
+  },
+  {
+    "objectID": "kod/arbetsmarknad.html",
+    "href": "kod/arbetsmarknad.html",
+    "title": "Arbetsmarknad i Sveriges kommuner",
+    "section": "",
+    "text": "# A tibble: 1 × 4\n  kommuner saknade   min   max\n     &lt;int&gt;   &lt;int&gt; &lt;dbl&gt; &lt;dbl&gt;\n1      290       0   1.4  10.9\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n# A tibble: 1 × 4\n  kommuner saknade   min   max\n     &lt;int&gt;   &lt;int&gt; &lt;dbl&gt; &lt;dbl&gt;\n1      290       0  4.49  83.5\n\n\n\n\n\n\n\n\n\n\n\n# A tibble: 1 × 2\n  kommuner saknade_celler\n     &lt;int&gt;          &lt;int&gt;\n1      290              0"
+  }
+]

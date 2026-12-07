@@ -1,0 +1,68 @@
+project:
+  type: website
+  execute-dir: project
+  output-dir: docs
+  render:
+  - index.qmd
+  - kod/demografi.qmd
+  - kod/demografi_cks.qmd
+  - kod/arbetsmarknad.qmd
+  - kod/arbetsmarknad_cks.qmd
+  - kod/ekonomi.qmd
+  - kod/ekonomi_cks.qmd
+  - kod/socioekonomi.qmd
+  - kod/socioekonomi_cks.qmd
+  - kod/valfard_service.qmd
+  - kod/valfard_service_cks.qmd
+  - kod/demokrati.qmd
+  - kod/demokrati_cks.qmd
+website:
+  title: Sveriges 290 kommuner
+  navbar:
+    left:
+    - href: index.qmd
+      text: Översikt
+    - text: Sveriges 290 kommuner
+      menu:
+      - href: kod/demografi.qmd
+        text: Demografi
+      - href: kod/arbetsmarknad.qmd
+        text: Arbetsmarknad
+      - href: kod/ekonomi.qmd
+        text: Ekonomi
+      - href: kod/socioekonomi.qmd
+        text: Socioekonomi
+      - href: kod/valfard_service.qmd
+        text: Välfärd och service
+      - href: kod/demokrati.qmd
+        text: Demokrati
+    - text: CKS-kommunerna
+      menu:
+      - href: kod/demografi_cks.qmd
+        text: Demografi
+      - href: kod/arbetsmarknad_cks.qmd
+        text: Arbetsmarknad
+      - href: kod/ekonomi_cks.qmd
+        text: Ekonomi
+      - href: kod/socioekonomi_cks.qmd
+        text: Socioekonomi
+      - href: kod/valfard_service_cks.qmd
+        text: Välfärd och service
+      - href: kod/demokrati_cks.qmd
+        text: Demokrati
+  page-footer:
+    right: Källor anges under respektive figur.
+format:
+  html:
+    theme: cosmo
+    toc: true
+    toc-depth: 2
+    code-fold: false
+    code-tools: false
+    fig-width: 11
+    fig-height: 6.5
+execute:
+  echo: false
+  warning: false
+  message: false
+  results: hide

@@ -1,0 +1,487 @@
+---
+title: "Demografi i CKS-kommunerna"
+format:
+  html:
+    toc: false
+execute:
+  echo: false
+  warning: false
+  message: false
+  results: hide
+---
+
+```{r}
+#| label: paket-och-tema
+library(tidyverse)
+library(readxl)
+library(janitor)
+library(here)
+library(sf)
+library(pxweb)
+library(ggrepel)
+library(scales)
+
+knitr::opts_chunk$set(
+  dev = c("ragg_png", "svg"),
+  dpi = 180,
+  echo = FALSE,
+  warning = FALSE,
+  message = FALSE,
+  results = "hide"
+)
+
+source(here("kod", "theme_cks.R"))
+source(here("kod", "gemensamt.R"))
+```
+
+```{r}
+#| label: data-karta-cks
+# Samma lokala GIS-underlag som används i kod/demokrati.qmd.
+kommungrans <- here("data", "gis", "Kommun_Sweref99TM_region.shp")
+if (!file.exists(kommungrans)) {
+  stop("GIS-filen saknas: ", kommungrans)
+}
+
+kommun_gis <- st_read(kommungrans, quiet = TRUE) |>
+  clean_names() |>
+  mutate(llkk = str_pad(as.character(kn_kod), 4, pad = "0")) |>
+  st_transform(3006)
+
+cks_kommuner <- kommun_gis |>
+  filter(llkk %in% cks_koder) |>
+  left_join(
+    tibble(llkk = cks_koder, kommun = unname(cks_namn)),
+    by = "llkk"
+  )
+
+# Säkerställ att alla 14 och inga dubbletter finns i GIS-underlaget.
+if (nrow(cks_kommuner) != length(cks_koder) ||
+    anyNA(cks_kommuner$kommun) ||
+    anyDuplicated(cks_kommuner$llkk)) {
+  stop("GIS-underlaget matchar inte CKS-listans 14 kommuner. ",
+       "Kontrollera kn_kod och kommunindelningen.")
+}
+
+# Kommunernas utbredning plus en mindre omgivande yta.
+# EPSG:3006 har meter som enhet.
+cks_omrade <- st_buffer(
+  st_as_sfc(st_bbox(cks_kommuner)), dist = 20000
+)
+visningsruta <- st_bbox(cks_omrade)
+
+# Dämpade omgivande kommuner ger en geografisk referens.
+omgivande_kommuner <- kommun_gis |>
+  filter(!llkk %in% cks_koder) |>
+  st_filter(cks_omrade)
+
+# Etiketternas utgångspunkter ligger inne i respektive kommun.
+# ggrepel flyttar vid behov etiketter och ritar korta hänvisningslinjer.
+etikettpunkter <- cks_kommuner
+
+st_geometry(etikettpunkter) <-
+  st_point_on_surface(st_geometry(cks_kommuner))
+
+etikett_xy <- st_coordinates(etikettpunkter)
+etiketter <- st_drop_geometry(cks_kommuner) |>
+  select(llkk, kommun) |>
+  mutate(X = etikett_xy[, "X"], Y = etikett_xy[, "Y"])
+```
+
+```{r}
+#| label: graf-karta-cks-kommuner
+#| fig-width: 11.5
+#| fig-height: 7
+#| fig-alt: "Karta över Östergötlands 13 kommuner och Tranås, alla namngivna."
+
+p_karta_cks <- ggplot() +
+  geom_sf(
+    data = omgivande_kommuner,
+    fill = "#F1F2F1", color = "#D6DADB", linewidth = 0.30
+  ) +
+  geom_sf(
+    data = cks_kommuner,
+    fill = "#AFCBD7", color = "white", linewidth = 0.8
+  ) +
+  ggrepel::geom_label_repel(
+    data = etiketter,
+    aes(x = X, y = Y, label = kommun),
+    inherit.aes = FALSE,
+    color = cks_colors$dark,
+    fill = "white",
+    alpha = 0.94,
+    family = "Barlow",
+    fontface = "bold",
+    size = 4.1,
+    label.size = 0,
+    label.padding = grid::unit(0.16, "lines"),
+    box.padding = 0.26,
+    point.padding = 0.12,
+    force = 2.8,
+    force_pull = 0.35,
+    max.iter = 15000,
+    max.overlaps = Inf,
+    min.segment.length = 0,
+    segment.color = cks_colors$grey,
+    segment.alpha = 0.7,
+    segment.size = 0.35,
+    seed = 2026
+  ) +
+  coord_sf(
+    xlim = unname(visningsruta[c("xmin", "xmax")]),
+    ylim = unname(visningsruta[c("ymin", "ymax")]),
+    expand = FALSE,
+    datum = NA
+  ) +
+  labs(
+    title = "CKS-kommunerna",
+    subtitle = "Östergötlands 13 kommuner och Tranås"
+  ) +
+  theme_cks_map() +
+  theme(
+    legend.position = "none",
+    plot.margin = margin(12, 30, 14, 30)
+  )
+
+p_karta_cks
+```
+
+
+
+```{r}
+#| label: data-befolkning-cks
+
+# Historisk folkmängd enligt 2024 års kommunindelning
+bef_historik <- read_csv(
+  here("data", "demografi", "scb_bef_ko_1950_2024_indeln_2024.csv"),
+  col_types = cols(llkk = col_character())
+)
+
+# Komplettera med 2025 års folkmängd från SCB
+url_bef_2025 <- "https://statistikdatabasen.scb.se/api/v2/tables/TAB5557/metadata?lang=sv"
+
+bef_scb_2025 <- pxweb_get_data(
+  url_bef_2025,
+  query = list(
+    Region = pxweb::pxweb_all(),
+    Civilstand = "SC",
+    Alder = "TotSA",
+    Kon = "TotSa",
+    ContentsCode = "000007ME",
+    Tid = "2025"
+  ),
+  column.name.type = "code",
+  variable.value.type = "code"
+) |>
+  as_tibble() |>
+  filter(str_detect(Region, "^[0-9]{4}$")) |>
+  transmute(
+    llkk = Region,
+    ar = as.integer(Tid),
+    folkmangd = as.numeric(value)
+  )
+
+bef_cks <- bind_rows(
+  bef_historik |> filter(ar <= 2024),
+  bef_scb_2025
+) |>
+  filter(
+    llkk %in% cks_koder,
+    between(ar, 1975, 2025)
+  ) |>
+  mutate(kommun = unname(cks_namn[llkk]))
+
+# Kontrollera att alla kommuner har kompletta tidsserier
+forvantade_ar <- tidyr::expand_grid(
+  llkk = cks_koder,
+  ar = 1975:2025
+)
+
+observerade_ar <- bef_cks |>
+  count(llkk, ar, name = "antal")
+
+if (
+  nrow(anti_join(
+    forvantade_ar, observerade_ar,
+    by = c("llkk", "ar")
+  )) > 0 ||
+  any(observerade_ar$antal != 1) ||
+  anyNA(bef_cks$folkmangd)
+) {
+  stop("Befolkningsserien för CKS-kommunerna är inte komplett.")
+}
+
+# Index: 1975 = 100
+bef_cks <- bef_cks |>
+  group_by(llkk, kommun) |>
+  mutate(
+    index_1975 = 100 * folkmangd / folkmangd[ar == 1975]
+  ) |>
+  ungroup() |>
+  mutate(
+    kommun = factor(kommun, levels = sort(unique(kommun)))
+  )
+
+```
+
+
+
+```{r}
+#| label: graf-befolkningsutveckling-cks-1975
+#| fig-width: 12.4
+#| fig-height: 9
+#| out-width: "100%"
+
+p_befolkning_cks <- bef_cks |>
+  mutate(forandring_pct = index_1975 - 100) |>
+  ggplot(aes(x = ar, y = forandring_pct)) +
+  geom_hline(
+    yintercept = 0,
+    color = cks_colors$border,
+    linetype = "dashed",
+    linewidth = 0.45
+  ) +
+  geom_line(
+    color = cks_colors$blue,
+    linewidth = 1.15
+  ) +
+  geom_point(
+    data = \(d) d |> filter(ar == 2025),
+    color = cks_colors$coral,
+    size = 2.2
+  ) +
+  facet_wrap(
+    vars(kommun),
+    ncol = 4,
+    scales = "fixed",
+    axes = "all_x"
+  ) +
+  scale_x_continuous(
+  breaks = seq(1975, 2025, by = 10),
+  limits = c(1975, 2025),
+  expand = expansion(add = 2)) +
+  scale_y_continuous(
+  breaks = seq(-20, 60, by = 20),
+  labels = \(x) paste0(
+    ifelse(x > 0, "+", ""),
+    number(x, accuracy = 1, decimal.mark = ","),
+    " %")) +
+coord_cartesian(ylim = c(-25, 65)) +
+  labs(
+    title = "Befolkningsutvecklingen i CKS-kommunerna",
+    subtitle = "Folkmängdens förändring 1975–2025, procent",
+    x = NULL,
+    y = "Förändring sedan 1975 (%)",
+    caption = "Källa: SCB."
+  ) +
+  theme_cks(base_size = 14,
+    grid_x = FALSE,
+    grid_y = TRUE) +
+  theme(
+    strip.text = element_text(
+      face = "bold",
+      size = 12.5,
+      colour = cks_colors$dark
+    ),
+    strip.background = element_rect(
+      fill = cks_colors$light,
+      colour = NA
+    ),
+    panel.spacing.x = grid::unit(0.9, "lines"),
+    panel.spacing.y = grid::unit(0.75, "lines"),
+    axis.text.x = element_text(size = 9),
+    axis.text.y = element_text(size = 9),
+    plot.margin = margin(13, 16, 13, 16)
+  )
+
+p_befolkning_cks
+```
+
+
+
+```{r}
+#| label: graf-befolkningsforandring-cks-20-ar
+#| fig-width: 12.4
+#| fig-height: 8.5
+#| out-width: "100%"
+
+bef_forandring_20 <- bef_cks |>
+  filter(ar %in% c(2000, 2025)) |>
+  mutate(kommun = as.character(kommun)) |>
+  select(kommun, ar, folkmangd) |>
+  pivot_wider(
+    names_from = ar,
+    values_from = folkmangd,
+    names_prefix = "bef_"
+  ) |>
+  mutate(
+    forandring_pct = 100 * (bef_2025 / bef_2000 - 1),
+    riktning = if_else(
+      forandring_pct >= 0, "Ökning", "Minskning"
+    ),
+    etikett = paste0(
+      if_else(forandring_pct > 0, "+", ""),
+      scales::number(
+        forandring_pct,
+        accuracy = 0.1,
+        decimal.mark = ","
+      ),
+      " %"
+    ),
+    kommun = fct_reorder(
+      kommun, forandring_pct
+    )
+  )
+
+p_bef_forandring_cks <- bef_forandring_20 |>
+  ggplot(aes(x = forandring_pct, y = kommun)) +
+  geom_vline(
+    xintercept = 0,
+    color = cks_colors$border,
+    linewidth = 0.6
+  ) +
+  geom_col(
+    aes(fill = riktning),
+    width = 0.65
+  ) +
+  geom_text(
+    aes(
+      label = etikett,
+      hjust = if_else(
+        forandring_pct >= 0, -0.15, 1.15
+      )
+    ),
+    size = 4,
+    color = cks_colors$dark
+  ) +
+  scale_fill_manual(
+    values = c(
+      "Ökning" = cks_colors$blue,
+      "Minskning" = cks_colors$coral
+    ),
+    guide = "none"
+  ) +
+  scale_x_continuous(
+    breaks = scales::breaks_pretty(n = 6),
+    labels = \(x) paste0(
+      ifelse(x > 0, "+", ""),
+      number(x, decimal.mark = ","),
+      " %"
+    ),
+    expand = expansion(mult = c(0.25, 0.25))
+  ) +
+  labs(
+    title = "Befolkningsförändring i CKS-kommunerna",
+    subtitle = "Förändring av folkmängden 2000–2025, procent",
+    x = NULL,
+    y = NULL,
+    caption = "Källa: SCB."
+  ) +
+  theme_cks(
+    base_size = 14,
+    grid_x = TRUE,
+    grid_y = FALSE
+  ) +
+  theme(
+    axis.text.y = element_text(
+      size = 12,
+      face = "bold",
+      color = cks_colors$dark
+    ),
+    axis.text.x = element_text(size = 11),
+    plot.margin = margin(13, 20, 13, 16)
+  )
+
+p_bef_forandring_cks
+```
+
+
+
+
+
+```{r}
+#| label: data-aldersstruktur-cks
+
+aldersdata_cks <- pxweb_get_data(
+  url_bef_2025,
+  query = list(
+    Region = cks_koder,
+    Civilstand = "SC",
+    Alder = c(as.character(0:17), "80-89", "90-99", "100+10", "TotSA"),
+    Kon = "TotSa",
+    ContentsCode = "000007ME",
+    Tid = "2025"),
+  column.name.type = "code",
+  variable.value.type = "code") |>
+  as_tibble() |>
+  mutate(antal = as.numeric(value)) |>
+  group_by(llkk = Region) |>
+  summarise(
+    barn = sum(antal[Alder %in% as.character(0:17)]),
+    aldre = sum(antal[Alder %in% c("80-89", "90-99", "100+10")]),
+    totalt = sum(antal[Alder == "TotSA"]),
+    antal_rader = n(),
+    .groups = "drop")
+
+if (nrow(aldersdata_cks) != 14 || any(aldersdata_cks$antal_rader != 22) ||
+    anyNA(aldersdata_cks) || any(aldersdata_cks$totalt <= 0)) {
+  stop("Kontrollera åldersuppgifterna från SCB.")
+}
+
+aldersandelar_cks <- aldersdata_cks |>
+  mutate(
+    kommun = unname(cks_namn[llkk]),
+    andel_barn = 100 * barn / totalt,
+    andel_aldre = 100 * aldre / totalt,
+    kommun = fct_reorder(kommun, andel_aldre)) |>
+  select(kommun, andel_barn, andel_aldre) |>
+  pivot_longer(
+    cols = starts_with("andel_"),
+    names_to = "aldergrupp",
+    values_to = "andel") |>
+  mutate(
+    aldergrupp = recode(aldergrupp,
+      "andel_barn" = "0–17 år",
+      "andel_aldre" = "80 år och äldre"),
+    aldergrupp = factor(aldergrupp,
+      levels = c("0–17 år", "80 år och äldre")))
+
+```
+
+
+
+```{r}
+#| label: graf-aldersstruktur-cks-2025
+#| fig-width: 12.4
+#| fig-height: 8.5
+#| out-width: "100%"
+
+p_alder_cks <- aldersandelar_cks |>
+  ggplot(aes(x = andel, y = kommun, color = aldergrupp)) +
+  geom_point(size = 3.5) +
+  scale_color_manual(
+    values = c(
+      "0–17 år" = cks_colors$blue,
+      "80 år och äldre" = cks_colors$coral),
+    name = NULL) +
+  scale_x_continuous(
+  breaks = seq(0, 25, 5),
+  limits = c(0, 25),
+  labels = label_number(suffix = " %", decimal.mark = ","),
+  expand = expansion(mult = 0)) +
+  labs(
+    title = "Barn och äldre i CKS-kommunerna",
+    subtitle = "Andel invånare 0–17 år respektive 80 år och äldre, 2025",
+    x = "Andel av befolkningen",
+    y = NULL,
+    caption = "Källa: SCB.") +
+  theme_cks(base_size = 14, grid_x = TRUE, grid_y = FALSE) +
+  theme(
+    axis.text.y = element_text(
+      size = 12, face = "bold", color = cks_colors$dark),
+    axis.text.x = element_text(size = 11),
+    legend.position = "bottom",
+    legend.text = element_text(size = 12),
+    plot.margin = margin(13, 20, 13, 16))
+
+p_alder_cks
+```

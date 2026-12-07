@@ -1,0 +1,100 @@
+---
+lang: sv
+slide-level: 2
+format:
+  revealjs:
+    theme: simple
+    css: presentationsstil.css
+    transition: fade
+    slide-number: true
+    progress: true
+    controls: true
+    width: 1600
+    height: 900
+    margin: 0
+    center: true
+    embed-resources: true
+  pptx:
+    reference-doc: pptx_mall.pptx
+execute:
+  echo: false
+  warning: false
+  message: false
+---
+
+
+## {background-image="bilder/titel.png" background-size="cover" background-position="center"}
+
+## {background-image="bilder/demografi.png" background-size="cover" background-position="center"}
+
+## {.graf-slide}
+
+![](../resultat/demografi/nationellt/graf-befolkning-1975-1.png){.graf width="92%"}
+
+## {.graf-slide}
+
+![](../resultat/demografi/nationellt/graf-befolkningsforandring-i-sveriges-kommuner-1.png){.graf width="92%"}
+
+## {.graf-slide}
+
+![](../resultat/demografi/nationellt/graf-yngre-och-aldre-invanare-i-olika-kommuntyper-1.png){.graf width="92%"}
+
+## {background-image="bilder/arbetsmarknad.png" background-size="cover" background-position="center"}
+
+## {.graf-slide}
+
+![](../resultat/arbetsmarknad/nationellt/graf-arbetslosheten-varierar-mellan-sveriges-kommuner-1.png){.graf width="92%"}
+
+## {.graf-slide}
+
+![](../resultat/arbetsmarknad/nationellt/naringsstruktur-kommuntyp-1.png){.graf width="92%"}
+
+## {background-image="bilder/ekonomi.png" background-size="cover" background-position="center"}
+
+## {.graf-slide}
+
+![](../resultat/ekonomi/nationellt/graf-skattekraften-ar-generellt-lagre-i-landsbygdskommunerna-1.png){.graf width="92%"}
+
+## {.graf-slide}
+
+![](../resultat/ekonomi/nationellt/graf-soliditet-efter-kommuntyp-1.png){.graf width="92%"}
+
+## {background-image="bilder/socioekonomi.png" background-size="cover" background-position="center"}
+
+## {.graf-slide}
+
+![](../resultat/socioekonomi/nationellt/graf-utbildningsniva-kommuntyp-1.png){.graf width="92%"}
+
+## {.graf-slide}
+
+![](../resultat/socioekonomi/nationellt/graf-ekonomiskt-bistand-tidsserie-1.png){.graf width="92%"}
+
+## {background-image="bilder/valfard_service.png" background-size="cover" background-position="center"}
+
+## {.graf-slide}
+
+![](../resultat/valfard_service/nationellt/lov-hemtjanst-karta-1.png){.graf width="92%"}
+
+## {.graf-slide}
+
+![](../resultat/valfard_service/nationellt/dagligvarubutik-tillganglighet-1.png){.graf width="92%"}
+
+## {background-image="bilder/demokrati.png" background-size="cover" background-position="center"}
+
+## {.graf-slide}
+
+![](../resultat/demokrati/nationellt/valdeltagande-karta-1.png){.graf width="92%"}
+
+## {.graf-slide}
+
+![](../resultat/demokrati/nationellt/kartor-1.png){.graf width="94%"}
+
+## {.graf-slide}
+
+![](../resultat/demokrati/nationellt/kartor-2.png){.graf width="94%"}
+
+## {.graf-slide}
+
+![](../resultat/demokrati/nationellt/partier-utanfor-riksdagen-1.png){.graf width="92%"}
+
+## {background-image="bilder/avslutning.png" background-size="cover" background-position="center"}

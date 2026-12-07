@@ -1,0 +1,459 @@
+---
+title: "Arbetsmarknad i CKS-kommunerna"
+format:
+  html:
+    toc: false
+execute:
+  echo: false
+  warning: false
+  message: false
+  results: hide
+---
+
+```{r}
+#| label: paket-och-tema
+
+library(tidyverse)
+library(readxl)
+library(janitor)
+library(here)
+library(pxweb)
+library(scales)
+library(scico)
+library(sf)
+library(ggrepel)
+
+knitr::opts_chunk$set(
+  dev = c("ragg_png", "svg"),
+  dpi = 180,
+  echo = FALSE,
+  warning = FALSE,
+  message = FALSE,
+  results = "hide")
+
+source(here("kod", "theme_cks.R"))
+source(here("kod", "gemensamt.R"))
+```
+
+
+
+
+
+```{r}
+#| label: data-sysselsattning-cks
+
+syss_scb <- pxweb_get_data(
+  "https://statistikdatabasen.scb.se/api/v2/tables/TAB5663/metadata?lang=sv",
+  query = list(
+    Region = c("00", cks_koder),
+    NyckeltalSCB = "BAS02",
+    ContentsCode = "000007AN",
+    Tid = "2026M09"),
+  column.name.type = "code",
+  variable.value.type = "code") |>
+  as_tibble() |>
+  transmute(
+    llkk = Region,
+    sysselsattning = as.numeric(value))
+
+if (nrow(syss_scb) != 15 || anyNA(syss_scb$sysselsattning)) {
+  stop("Kontrollera sysselsättningsuppgifterna från SCB.")
+}
+
+riket_syss <- syss_scb |>
+  filter(llkk == "00") |>
+  pull(sysselsattning)
+
+syss_cks <- syss_scb |>
+  filter(llkk %in% cks_koder) |>
+  mutate(
+    kommun = unname(cks_namn[llkk]),
+    kommun = fct_reorder(kommun, sysselsattning))
+```
+
+
+```{r}
+#| label: graf-sysselsattningsgrad-cks
+#| fig-width: 12.4
+#| fig-height: 8.5
+#| out-width: "100%"
+
+p_syss_cks <- syss_cks |>
+  ggplot(aes(x = sysselsattning, y = kommun)) +
+  geom_vline(
+    xintercept = riket_syss,
+    color = cks_colors$coral,
+    linetype = "dashed",
+    linewidth = 0.8) +
+  geom_point(
+    color = cks_colors$blue,
+    size = 4) +
+  scale_x_continuous(
+    breaks = breaks_width(2),
+    labels = label_number(suffix = " %", decimal.mark = ","),
+    expand = expansion(mult = 0.08)) +
+  labs(
+    title = "Sysselsättningsgraden i CKS-kommunerna",
+    subtitle = paste0(
+      "Andel sysselsatta bland 20–65-åringar, september 2026\n",
+      "Streckad linje: riket (",
+      number(riket_syss, accuracy = 0.1, decimal.mark = ","), " %)"),
+    x = "Sysselsättningsgrad",
+    y = NULL,
+    caption = "Källa: SCB, Befolkningens arbetsmarknadsstatus (BAS).") +
+  theme_cks(base_size = 14, grid_x = TRUE, grid_y = FALSE) +
+  theme(
+    axis.text.y = element_text(
+      size = 12, face = "bold", color = cks_colors$dark),
+    axis.text.x = element_text(size = 11),
+    plot.margin = margin(13, 20, 13, 16))
+
+p_syss_cks
+```
+
+
+```{r}
+#| label: data-arbetsloshet-cks
+
+arbetsloshet_scb <- pxweb_get_data(
+  "https://statistikdatabasen.scb.se/api/v2/tables/TAB5663/metadata?lang=sv",
+  query = list(
+    Region = c("00", cks_koder),
+    NyckeltalSCB = "BAS03",
+    ContentsCode = "000007AN",
+    Tid = "2026M09"),
+  column.name.type = "code",
+  variable.value.type = "code") |>
+  as_tibble() |>
+  transmute(
+    llkk = Region,
+    arbetsloshet = as.numeric(value))
+
+if (nrow(arbetsloshet_scb) != 15 || anyNA(arbetsloshet_scb$arbetsloshet)) {
+  stop("Kontrollera arbetslöshetsuppgifterna från SCB.")
+}
+
+riket_arbetsloshet <- arbetsloshet_scb |>
+  filter(llkk == "00") |>
+  pull(arbetsloshet)
+
+arbetsloshet_cks <- arbetsloshet_scb |>
+  filter(llkk %in% cks_koder) |>
+  mutate(
+    kommun = unname(cks_namn[llkk]),
+    kommun = fct_reorder(kommun, arbetsloshet))
+```
+
+
+
+```{r}
+#| label: graf-arbetsloshet-cks
+#| fig-width: 12.4
+#| fig-height: 8.5
+#| out-width: "100%"
+
+p_arbetsloshet_cks <- arbetsloshet_cks |>
+  ggplot(aes(x = arbetsloshet, y = kommun)) +
+  geom_vline(
+    xintercept = riket_arbetsloshet,
+    color = cks_colors$coral,
+    linetype = "dashed",
+    linewidth = 0.8) +
+  geom_point(
+    color = cks_colors$blue,
+    size = 4) +
+  scale_x_continuous(
+    limits = c(0, NA),
+    breaks = breaks_width(1),
+    labels = label_number(suffix = " %", decimal.mark = ","),
+    expand = expansion(mult = c(0, 0.08))) +
+  labs(
+    title = "Arbetslösheten i CKS-kommunerna",
+    subtitle = paste0(
+      "Andel arbetslösa av arbetskraften, 20–65 år, september 2026\n",
+      "Streckad linje: riket (",
+      number(riket_arbetsloshet, accuracy = 0.1, decimal.mark = ","), " %)"),
+    x = "Arbetslöshet",
+    y = NULL,
+    caption = "Källa: SCB, Befolkningens arbetsmarknadsstatus (BAS).") +
+  theme_cks(base_size = 14, grid_x = TRUE, grid_y = FALSE) +
+  theme(
+    axis.text.y = element_text(
+      size = 12, face = "bold", color = cks_colors$dark),
+    axis.text.x = element_text(size = 11),
+    plot.margin = margin(13, 20, 13, 16))
+
+p_arbetsloshet_cks
+```
+
+
+
+
+```{r}
+#| label: data-naringsstruktur-cks
+
+branschkoder_cks <- c(
+  "A", "B+C", "D+E", "F", "G", "H", "I",
+  "J", "K", "L", "M+N", "O", "P", "Q", "R+S+T+U")
+
+naringsstruktur_scb_cks <- pxweb_get_data(
+  "https://statistikdatabasen.scb.se/api/v2/tables/TAB3204/metadata?lang=sv",
+  query = list(
+    Region = cks_koder,
+    Kon = "1+2",
+    SNI2007 = branschkoder_cks,
+    Fodelseregion = "tot",
+    ContentsCode = "000002XH",
+    Tid = "2025"),
+  column.name.type = "code",
+  variable.value.type = "code") |>
+  as_tibble() |>
+  transmute(
+    llkk = Region,
+    sni = SNI2007,
+    antal = as.numeric(value))
+
+# Kontrollera att alla uppgifter finns
+if (n_distinct(naringsstruktur_scb_cks$llkk) != 14 ||
+    nrow(naringsstruktur_scb_cks) != 14 * length(branschkoder_cks) ||
+    anyNA(naringsstruktur_scb_cks$antal)) {
+  stop("Kontrollera näringsgrensuppgifterna från SCB.")
+}
+
+branschordning <- c(
+  "Jordbruk, skogsbruk och fiske",
+  "Industri och energi",
+  "Byggverksamhet",
+  "Handel, transport, hotell",
+  "Kunskap, finans och företagstjänster",
+  "Förvaltning, utbildning, vård",
+  "Kultur och övriga tjänster")
+
+naringsstruktur_cks <- naringsstruktur_scb_cks |>
+  mutate(
+    kommun = unname(cks_namn[llkk]),
+    bransch = case_when(
+      sni == "A" ~ "Jordbruk, skogsbruk och fiske",
+      sni %in% c("B+C", "D+E") ~ "Industri och energi",
+      sni == "F" ~ "Byggverksamhet",
+      sni %in% c("G", "H", "I") ~ "Handel, transport, hotell",
+      sni %in% c("J", "K", "L", "M+N") ~ "Kunskap, finans och företagstjänster",
+      sni %in% c("O", "P", "Q") ~ "Förvaltning, utbildning, vård",
+      sni == "R+S+T+U" ~ "Kultur och övriga tjänster")) |>
+  group_by(kommun, bransch) |>
+  summarise(antal = sum(antal), .groups = "drop") |>
+  group_by(kommun) |>
+  mutate(andel = antal / sum(antal)) |>
+  ungroup()
+
+# Rangordna kommunerna efter andelen inom industri och energi
+kommunordning <- naringsstruktur_cks |>
+  filter(bransch == "Industri och energi") |>
+  arrange(andel) |>
+  pull(kommun)
+
+naringsstruktur_cks <- naringsstruktur_cks |>
+  mutate(
+    kommun = factor(kommun, levels = kommunordning),
+    bransch = factor(bransch, levels = branschordning))
+```
+
+
+
+```{r}
+#| label: graf-naringsstruktur-cks
+#| fig-width: 12.4
+#| fig-height: 9
+#| out-width: "100%"
+
+p_naringsstruktur_cks <- naringsstruktur_cks |>
+  ggplot(aes(x = kommun, y = andel, fill = bransch)) +
+  geom_col(width = 0.72) +
+  coord_flip() +
+  scale_y_continuous(
+    breaks = seq(0, 1, 0.2),
+    labels = label_percent(accuracy = 1),
+    expand = expansion(mult = c(0, 0))) +
+  scale_fill_manual(
+  values = c(
+    "Jordbruk, skogsbruk och fiske" = "#0B1F6D",
+    "Industri och energi" = "#0F5B78",
+    "Byggverksamhet" = "#3E7C59",
+    "Handel, transport, hotell" = "#8A8F2A",
+    "Kunskap, finans och företagstjänster" = "#D08B3E",
+    "Förvaltning, utbildning, vård" = "#E89C8A",
+    "Kultur och övriga tjänster" = "#CFA7D9"
+  )
+) +
+  guides(fill = guide_legend(ncol = 2, byrow = TRUE)) +
+  labs(
+    title = "Näringsstrukturen i CKS-kommunerna",
+    subtitle = "Andel sysselsatta 15–74 år efter arbetsställets kommun, 2025",
+    x = NULL,
+    y = NULL,
+    fill = NULL,
+    caption = "Källa: SCB, Befolkningens arbetsmarknadsstatus (BAS).\nAndelar av sysselsatta med känd näringsgren.") +
+  theme_cks(base_size = 14, grid_x = TRUE, grid_y = FALSE) +
+  theme(
+    axis.text.y = element_text(
+      size = 12, face = "bold", color = cks_colors$dark),
+    axis.text.x = element_text(size = 11),
+    legend.position = "bottom",
+    legend.text = element_text(size = 11),
+    plot.margin = margin(13, 20, 13, 16))
+
+p_naringsstruktur_cks
+```
+
+
+
+
+```{r}
+#| label: data-utpendling-cks
+
+pendling_scb_cks <- pxweb_get(
+  "https://statistikdatabasen.scb.se/api/v2/tables/TAB1828/metadata?lang=sv",
+  query = list(
+    Kommun = cks_koder,
+    Kon = "1+2",
+    ContentsCode = pxweb_all(),
+    Tid = "2025"))
+
+pendling_text_cks <- as.data.frame(
+  pendling_scb_cks,
+  column.name.type = "code",
+  variable.value.type = "text")
+
+pendling_cks <- as_tibble(as.data.frame(
+  pendling_scb_cks,
+  column.name.type = "code",
+  variable.value.type = "code")) |>
+  mutate(
+    post = str_to_lower(pendling_text_cks$ContentsCode),
+    typ = case_when(
+      str_detect(post, "bostad i kommunen men arbetsställe utanför kommunen") ~ "ut",
+      str_detect(post, "bostad och arbetsställe i kommunen") ~ "lokalt")) |>
+  filter(!is.na(typ)) |>
+  transmute(
+    llkk = Kommun,
+    typ,
+    antal = as.numeric(value)) |>
+  pivot_wider(names_from = typ, values_from = antal) |>
+  mutate(
+    andel_ut = 100 * ut / (ut + lokalt),
+    kommun = unname(cks_namn[llkk]))
+
+if (nrow(pendling_cks) != 14 || anyNA(pendling_cks$andel_ut)) {
+  stop("Kontrollera pendlingsuppgifterna för CKS-kommunerna.")
+}
+```
+
+
+```{r}
+#| label: data-karta-utpendling-cks
+
+kommun_gis <- st_read(
+  here("data", "gis", "Kommun_Sweref99TM_region.shp"),
+  quiet = TRUE) |>
+  clean_names() |>
+  mutate(llkk = str_pad(as.character(kn_kod), 4, pad = "0")) |>
+  st_transform(3006)
+
+cks_pendling_karta <- kommun_gis |>
+  filter(llkk %in% cks_koder) |>
+  left_join(pendling_cks, by = "llkk")
+
+if (nrow(cks_pendling_karta) != 14 || anyNA(cks_pendling_karta$andel_ut)) {
+  stop("Alla 14 CKS-kommuner måste finnas på kartan.")
+}
+
+cks_omrade <- st_buffer(
+  st_as_sfc(st_bbox(cks_pendling_karta)),
+  dist = 20000)
+
+visningsruta <- st_bbox(cks_omrade)
+
+omgivande_kommuner <- kommun_gis |>
+  filter(!llkk %in% cks_koder) |>
+  st_filter(cks_omrade)
+
+etikettpunkter <- st_point_on_surface(st_geometry(cks_pendling_karta))
+etikett_xy <- st_coordinates(etikettpunkter)
+
+etiketter <- st_drop_geometry(cks_pendling_karta) |>
+  transmute(
+    kommun,
+    X = etikett_xy[, "X"],
+    Y = etikett_xy[, "Y"])
+```
+
+
+
+```{r}
+#| label: graf-utpendling-karta-cks
+#| fig-width: 11.5
+#| fig-height: 7
+#| out-width: "100%"
+
+p_utpendling_karta <- ggplot() +
+  geom_sf(
+    data = omgivande_kommuner,
+    fill = "#F1F2F1",
+    color = "#D6DADB",
+    linewidth = 0.3) +
+  geom_sf(
+    data = cks_pendling_karta,
+    aes(fill = andel_ut),
+    color = "white",
+    linewidth = 0.8) +
+  geom_label_repel(
+    data = etiketter,
+    aes(x = X, y = Y, label = kommun),
+    inherit.aes = FALSE,
+    color = cks_colors$dark,
+    fill = "white",
+    alpha = 0.94,
+    family = "Barlow",
+    fontface = "bold",
+    size = 4,
+    label.size = 0,
+    label.padding = grid::unit(0.16, "lines"),
+    box.padding = 0.26,
+    point.padding = 0.12,
+    force = 2.8,
+    max.iter = 15000,
+    max.overlaps = Inf,
+    min.segment.length = 0,
+    segment.color = cks_colors$grey,
+    seed = 2026) +
+  scale_fill_stepsn(
+  colours = c(
+  "#B5D2E5",
+  "#88B5D5",
+  "#5F98C2",
+  "#3479AB",
+  "#14517E"),
+  limits = c(10, 60),
+  breaks = seq(20, 50, 10),
+  labels = label_number(suffix = " %"),
+  name = "Utpendling",
+  guide = guide_colorsteps(
+    show.limits = TRUE,
+    barheight = grid::unit(7, "cm"),
+    barwidth = grid::unit(0.8, "cm"))) +
+  coord_sf(
+    xlim = unname(visningsruta[c("xmin", "xmax")]),
+    ylim = unname(visningsruta[c("ymin", "ymax")]),
+    expand = FALSE,
+    datum = NA) +
+  labs(
+    title = "Utpendlingen i CKS-kommunerna",
+    subtitle = "Andel sysselsatta invånare som arbetar i en annan kommun, 2025",
+    caption = "Källa: SCB, Befolkningens arbetsmarknadsstatus (BAS).") +
+  theme_cks_map() +
+  theme(
+    legend.position = "right",
+    plot.margin = margin(12, 30, 14, 30))
+
+p_utpendling_karta
+```

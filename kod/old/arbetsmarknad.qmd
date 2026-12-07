@@ -1,0 +1,329 @@
+---
+title: "Arbetsmarknad i Sveriges kommuner"
+format: html
+execute:
+  echo: true
+  warning: false
+  message: false
+---
+
+## Arbetsmarknad efter kommuntyp
+
+
+```{r}
+#| label: paket-och-tema
+library(tidyverse)
+library(readxl)
+library(janitor)
+library(here)
+library(pxweb)
+library(scales)
+library(ggbeeswarm)
+library(sf)
+library(scico)
+library(cowplot)
+
+knitr::opts_chunk$set(dev = "ragg_png",
+                      dpi = 180)
+
+source(here("kod", "theme_cks.R"))
+source(here("kod", "gemensamt.R"))
+
+
+```
+
+
+```{r}
+
+kom_gis <- st_read(here("data", "gis",
+                        "Kommun_Sweref99TM_region.shp"),
+                   quiet = TRUE) |>
+  clean_names() |>
+  mutate(llkk = str_pad(as.character(kn_kod), 4, pad = "0"))
+
+arbetsmarknad <- pxweb_get_data(
+  "https://statistikdatabasen.scb.se/api/v2/tables/TAB5663/metadata?lang=sv",
+  query = list(Region = pxweb_all(),
+               NyckeltalSCB = c("BAS02", "BAS03"),
+               ContentsCode = "000007AN",
+               Tid = "2026M09"),
+  column.name.type = "code",
+  variable.value.type = "code") |>
+  as_tibble() |>
+  filter(Region %in% tillvaxt26$llkk) |>
+  transmute(llkk = Region,
+            period = Tid,
+            matt = NyckeltalSCB,
+            varde = as.numeric(value)) |>
+  pivot_wider(names_from = matt, values_from = varde) |>
+  rename(sysselsattning = BAS02,
+         arbetsloshet = BAS03)
+
+arbetsmarknad |>
+  summarise(kommuner = n_distinct(llkk),
+            saknade = sum(is.na(arbetsloshet)),
+            min = min(arbetsloshet, na.rm = TRUE),
+            max = max(arbetsloshet, na.rm = TRUE))
+
+
+
+
+kom_gis |>
+  left_join(arbetsmarknad, by = "llkk") |>
+  mutate(klass = cut(arbetsloshet,
+                     breaks = c(-Inf, 3, 5, 7, 9, Inf),
+                     labels = c("Under 3 %",
+                                "3–5 %",
+                                "5–7 %",
+                                "7–9 %",
+                                "9 % eller mer"),
+                     right = FALSE)) |>
+  ggplot() +
+  geom_sf(aes(fill = klass),
+        color = "#AAB5BF",
+        linewidth = 0.1) +
+scale_fill_manual(
+  values = c(
+    "Under 3 %"     = "#D8E6F2",
+    "3–5 %"         = "#A2C6E0",
+    "5–7 %"         = "#438DBD",
+    "7–9 %"         = "#145B92",
+    "9 % eller mer" = "#0B345C"
+  ),
+  drop = FALSE,
+  name = "Arbetslöshet") +
+  labs(title = "Arbetslösheten varierar mellan Sveriges kommuner",
+       subtitle = "Andel arbetslösa av arbetskraften, 20–65 år, september 2026",
+       caption = "Källa: SCB, Befolkningens arbetsmarknadsstatus (BAS).") +
+  theme_cks_map()
+
+```
+
+```{r}
+
+arbetsmarknad |>
+  filter(!is.na(sysselsattning)) |>
+  left_join(tillvaxt26, by = "llkk") |>
+  mutate(kommuntyp = factor(kommuntyp,
+                            levels = c("Landsbygdskommuner",
+                                       "Blandade kommuner",
+                                       "Storstadskommuner"))) |>
+  ggplot(aes(x = sysselsattning, y = kommuntyp)) +
+  geom_violin(aes(fill = kommuntyp),
+              scale = "width",
+              width = 0.8,
+              trim = TRUE,
+              alpha = 0.5,
+              color = cks_colors$border,
+              linewidth = 0.4) +
+  geom_boxplot(width = 0.15,
+               fill = "white",
+               color = cks_colors$dark,
+               outlier.shape = NA,
+               linewidth = 0.6) +
+  scale_fill_manual(values = farger_grupp,
+                    guide = "none") +
+  scale_x_continuous(breaks = breaks_width(5),
+                     labels = label_number(suffix = " %")) +
+  labs(title = "Hur varierar sysselsättningsgraden mellan kommuntyper?",
+       subtitle = "Andel sysselsatta bland 20–65-åringar, september 2026",
+       x = "Sysselsättningsgrad",
+       y = NULL,
+       caption = "Källa: SCB, Befolkningens arbetsmarknadsstatus (BAS), och Tillväxtverket.") +
+  theme_cks(grid_x = TRUE, grid_y = FALSE)
+
+```
+
+
+
+```{r}
+
+pendling_scb <- pxweb_get(
+  "https://statistikdatabasen.scb.se/api/v2/tables/TAB1828/metadata?lang=sv",
+  query = list(Kommun = pxweb_all(),
+               Kon = "1+2",
+               ContentsCode = pxweb_all(),
+               Tid = "2025"))
+
+pendling_text <- as.data.frame(
+  pendling_scb,
+  column.name.type = "code",
+  variable.value.type = "text")
+
+pendling <- as_tibble(as.data.frame(
+  pendling_scb,
+  column.name.type = "code",
+  variable.value.type = "code")) |>
+  mutate(kommun = pendling_text$Kommun,
+         post = str_to_lower(pendling_text$ContentsCode),
+         typ = case_when(
+           str_detect(post, "bostad i kommunen men arbetsställe utanför kommunen") ~ "ut",
+           str_detect(post, "bostad och arbetsställe i kommunen") ~ "lokalt")) |>
+  filter(Kommun %in% tillvaxt26$llkk,
+         !is.na(typ)) |>
+  transmute(llkk = Kommun,
+            kommun,
+            typ,
+            antal = as.numeric(value)) |>
+  pivot_wider(names_from = typ, values_from = antal) |>
+  mutate(andel_ut = 100 * ut / (ut + lokalt))
+
+pendling |>
+  summarise(kommuner = n_distinct(llkk),
+            saknade = sum(is.na(andel_ut)),
+            min = min(andel_ut, na.rm = TRUE),
+            max = max(andel_ut, na.rm = TRUE))
+
+
+bind_rows(
+  pendling |>
+    slice_max(andel_ut, n = 12) |>
+    mutate(urval = "Störst utpendling"),
+  pendling |>
+    slice_min(andel_ut, n = 12) |>
+    mutate(urval = "Minst utpendling")
+) |>
+  left_join(tillvaxt26, by = "llkk") |>
+  mutate(kommun = fct_reorder(kommun, andel_ut),
+         urval = factor(urval,
+                        levels = c("Minst utpendling",
+                                   "Störst utpendling"))) |>
+  ggplot(aes(x = andel_ut, y = kommun,
+             color = kommuntyp)) +
+  geom_segment(aes(x = 0, xend = andel_ut, yend = kommun),
+               color = cks_colors$grid, linewidth = 1.2) +
+  geom_point(size = 3.2) +
+  facet_wrap(vars(urval), nrow = 1, scales = "free_y") +
+  scale_color_manual(values = farger_grupp,
+                     name = NULL) +
+  scale_x_continuous(breaks = breaks_width(10),
+                     labels = label_number(suffix = " %"),
+                     limits = c(0, NA),
+                     expand = expansion(mult = c(0, 0.05))) +
+  labs(title = "Stora skillnader i utpendling mellan Sveriges kommuner",
+       subtitle = "Andel sysselsatta invånare som arbetar i en annan kommun, 2025",
+       x = "Andel utpendlare",
+       y = NULL,
+       caption = "Källa: SCB, Befolkningens arbetsmarknadsstatus (BAS).") +
+  theme_cks(grid_x = TRUE, grid_y = FALSE) +
+  theme(legend.position = "bottom",
+        strip.text = element_text(face = "bold", size = 15),
+        panel.spacing.x = grid::unit(3, "lines"))
+
+```
+
+
+## Näringsstruktur efter kommuntyp
+
+Här jämförs hur sysselsatta vid arbetsställen i de tre kommuntyperna
+fördelar sig mellan breda grupper av näringsgrenar. Kommunernas uppgifter
+summeras innan andelarna beräknas, så figuren avser **sysselsatta personer**
+inte genomsnittliga kommunandelar.
+
+```{r}
+#| label: naringsstruktur-kommuntyp
+
+# Slutlig BAS-statistik för 2025
+# Okänd näringsgren (US) exkluderas
+
+branschkoder <- c(
+  "A", "B+C", "D+E", "F", "G", "H", "I",
+  "J", "K", "L", "M+N", "O", "P", "Q", "R+S+T+U"
+)
+
+naringsstruktur <- pxweb_get_data(
+  "https://statistikdatabasen.scb.se/api/v2/tables/TAB3157/metadata?lang=sv",
+  query = list(
+    Region = pxweb_all(),
+    Kon = "1+2",
+    SNI2007 = branschkoder,
+    Fodelseregion = "tot",
+    ContentsCode = "000002BN",
+    Tid = "2025"
+  ),
+  column.name.type = "code",
+  variable.value.type = "code"
+) |>
+  as_tibble() |>
+  filter(Region %in% tillvaxt26$llkk) |>
+  transmute(
+    llkk = Region,
+    sni = SNI2007,
+    antal = as.numeric(value)
+  ) |>
+  left_join(tillvaxt26, by = "llkk") |>
+  mutate(
+    bransch = case_when(
+      sni == "A" ~ "Jordbruk, skogsbruk och fiske",
+      sni %in% c("B+C", "D+E") ~ "Industri och energi",
+      sni == "F" ~ "Byggverksamhet",
+      sni %in% c("G", "H", "I") ~ "Handel, transport, hotell",
+      sni %in% c("J", "K", "L", "M+N") ~
+        "Kunskap, finans och företagstjänster",
+      sni %in% c("O", "P", "Q") ~
+        "Förvaltning, utbildning, vård",
+      sni == "R+S+T+U" ~ "Kultur och övriga tjänster"
+    )
+  )
+
+# Kontroll av data
+naringsstruktur |>
+  summarise(
+    kommuner = n_distinct(llkk),
+    saknade = sum(is.na(antal))
+  )
+
+branschordning <- c(
+  "Jordbruk, skogsbruk och fiske",
+  "Industri och energi",
+  "Byggverksamhet",
+  "Handel, transport, hotell",
+  "Kunskap, finans och företagstjänster",
+  "Förvaltning, utbildning, vård",
+  "Kultur och övriga tjänster"
+)
+
+naringsstruktur |>
+  filter(!is.na(kommuntyp),
+         !is.na(antal),
+         !is.na(bransch)) |>
+  group_by(kommuntyp, bransch) |>
+  summarise(antal = sum(antal), .groups = "drop") |>
+  group_by(kommuntyp) |>
+  mutate(andel = antal / sum(antal)) |>
+  ungroup() |>
+  mutate(
+    kommuntyp = factor(
+      kommuntyp,
+      levels = c(
+        "Landsbygdskommuner",
+        "Blandade kommuner",
+        "Storstadskommuner"
+      )
+    ),
+    bransch = factor(bransch, levels = branschordning)
+  ) |>
+  ggplot(aes(x = kommuntyp, y = andel, fill = bransch)) +
+  geom_col(width = 0.65) +
+  coord_flip() +
+  scale_y_continuous(
+    labels = label_percent(accuracy = 1),
+    expand = expansion(mult = c(0, 0))
+  ) +
+  scale_fill_scico_d(palette = "batlow", name = NULL) +
+  guides(fill = guide_legend(ncol = 2)) +
+  labs(
+    title = "Näringsstrukturen skiljer sig mellan kommuntyper",
+    subtitle = "Andel sysselsatta 15–74 år efter arbetsställets kommun, 2025",
+    x = NULL,
+    y = NULL,
+    caption = paste0(
+      "Källa: SCB, Befolkningens arbetsmarknadsstatus (BAS), ",
+      "och Tillväxtverket.\n",
+      "Andelar av sysselsatta med känd näringsgren."
+    )
+  ) +
+  theme_cks(grid_x = TRUE, grid_y = FALSE) +
+  theme(legend.position = "bottom")
+
+```

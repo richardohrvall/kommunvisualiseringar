@@ -1,0 +1,336 @@
+---
+title: "Socioekonomi i CKS-kommunerna"
+format:
+  html:
+    toc: false
+execute:
+  echo: false
+  warning: false
+  message: false
+  results: hide
+---
+
+```{r}
+#| label: paket-och-tema
+
+library(tidyverse)
+library(here)
+library(pxweb)
+library(scales)
+library(rKolada)
+library(ggrepel)
+library(janitor)
+library(readxl)
+
+knitr::opts_chunk$set(
+  dev = c("ragg_png", "svg"),
+  dpi = 180,
+  echo = FALSE,
+  warning = FALSE,
+  message = FALSE,
+  results = "hide")
+
+source(here("kod", "theme_cks.R"))
+source(here("kod", "gemensamt.R"))
+```
+
+
+```{r}
+#| label: data-utbildning-cks
+
+# SCB: samma tabell, åldrar och utbildningskoder som i den nationella figuren.
+utbildning_cks <- map_dfr(c("1", "2"), function(kon) {
+  pxweb_get_data(
+    "https://statistikdatabasen.scb.se/api/v2/tables/TAB3981/metadata?lang=sv",
+    query = list(
+      Region = cks_koder,
+      Alder = as.character(25:64),
+      UtbildningsNiva = as.character(1:7),
+      Kon = kon,
+      ContentsCode = "UF0506A1",
+      Tid = "2025"),
+    column.name.type = "code",
+    variable.value.type = "code") |>
+    as_tibble()
+}) |>
+  transmute(
+    llkk = Region,
+    utbildningsniva = UtbildningsNiva,
+    antal = as.numeric(value)) |>
+  group_by(llkk) |>
+  summarise(
+    andel_hogutbildade = 100 *
+      sum(antal[utbildningsniva %in% c("6", "7")], na.rm = TRUE) /
+      sum(antal, na.rm = TRUE),
+    .groups = "drop") |>
+  mutate(
+    kommun = unname(cks_namn[llkk]),
+    kommun = fct_reorder(kommun, andel_hogutbildade))
+
+if (nrow(utbildning_cks) != 14 ||
+    anyNA(utbildning_cks$andel_hogutbildade) ||
+    any(!is.finite(utbildning_cks$andel_hogutbildade))) {
+  stop("Kontrollera utbildningsuppgifterna för CKS-kommunerna.")
+}
+```
+
+```{r}
+#| label: graf-utbildning-cks
+#| fig-width: 12.4
+#| fig-height: 8.5
+#| out-width: "100%"
+
+p_utbildning_cks <- utbildning_cks |>
+  ggplot(aes(andel_hogutbildade, kommun)) +
+  geom_point(color = cks_colors$blue, size = 4) +
+  scale_x_continuous(
+    breaks = breaks_width(5),
+    labels = label_number(suffix = " %", decimal.mark = ","),
+    expand = expansion(mult = c(0.06, 0.08))) +
+  labs(
+    title = "Utbildningsnivån i CKS-kommunerna",
+    subtitle = "Andel 25–64-åringar med minst tre års eftergymnasial utbildning, 2025",
+    x = "Andel högutbildade",
+    y = NULL,
+    caption = "Källa: SCB, Utbildningsregistret.") +
+  theme_cks(base_size = 14, grid_x = TRUE, grid_y = FALSE) +
+  theme(
+    axis.text.y = element_text(
+      size = 12, face = "bold", color = cks_colors$dark),
+    axis.text.x = element_text(size = 11),
+    plot.margin = margin(13, 20, 13, 16))
+
+p_utbildning_cks
+```
+
+
+```{r}
+#| label: data-inkomster-cks
+
+# Samma mått och kodvärden som i den nationella figuren.
+inkomster_cks <- pxweb_get_data(
+  "https://statistikdatabasen.scb.se/api/v2/tables/TAB1121/metadata?lang=sv",
+  query = list(
+    Region = cks_koder,
+    InkomstTyp = "DispInkExkl",
+    ContentsCode = c("000006R7", "000006PT"),
+    Tid = "2024"),
+  column.name.type = "code",
+  variable.value.type = "code") |>
+  as_tibble() |>
+  transmute(
+    llkk = Region,
+    matt = ContentsCode,
+    varde = as.numeric(value)) |>
+  pivot_wider(names_from = matt, values_from = varde) |>
+  rename(
+    medianinkomst = `000006R7`,
+    lag_standard = `000006PT`) |>
+  mutate(kommun = unname(cks_namn[llkk]))
+
+if (nrow(inkomster_cks) != 14 ||
+    anyNA(inkomster_cks$medianinkomst) ||
+    anyNA(inkomster_cks$lag_standard)) {
+  stop("Kontrollera inkomstuppgifterna för CKS-kommunerna.")
+}
+```
+
+```{r}
+#| label: graf-inkomster-cks
+#| fig-width: 12.4
+#| fig-height: 8.5
+#| out-width: "100%"
+
+p_inkomster_cks <- inkomster_cks |>
+  ggplot(aes(medianinkomst, lag_standard)) +
+  geom_point(color = cks_colors$blue, size = 3.8) +
+  geom_text_repel(
+    aes(label = kommun),
+    size = 4.1,
+    color = cks_colors$dark,
+    box.padding = 0.45,
+    point.padding = 0.25,
+    max.overlaps = Inf,
+    min.segment.length = 0,
+    segment.color = cks_colors$border,
+    seed = 2026) +
+  scale_x_continuous(
+    labels = label_number(suffix = " tkr", decimal.mark = ","),
+    expand = expansion(mult = c(0.09, 0.15))) +
+  scale_y_continuous(
+    labels = label_number(suffix = " %", decimal.mark = ","),
+    expand = expansion(mult = c(0.10, 0.15))) +
+  labs(
+    title = "Inkomst och ekonomisk utsatthet i CKS-kommunerna",
+    subtitle = "Median disponibel inkomst och andel med låg ekonomisk standard, 2024",
+    x = "Medianinkomst per konsumtionsenhet",
+    y = "Andel med låg ekonomisk standard",
+    caption = paste(
+      "Källa: SCB, Inkomstfördelningsstatistik.",
+      "Disponibel inkomst exklusive kapitalvinster.")) +
+  theme_cks(base_size = 14, grid_x = TRUE, grid_y = TRUE) +
+  theme(
+    axis.text.x = element_text(size = 11),
+    axis.text.y = element_text(size = 11),
+    plot.margin = margin(13, 20, 13, 16))
+
+p_inkomster_cks
+```
+
+## Ekonomiskt bistånd
+
+```{r}
+#| label: data-ekonomiskt-bistand-cks
+
+# Socialstyrelsen via Kolada: samma indikator som i den nationella figuren.
+bistand_cks <- get_values(
+  kpi = "N31807",
+  period = 2015:2025) |>
+  filter(gender == "T", municipality_id %in% cks_koder) |>
+  transmute(
+    llkk = municipality_id,
+    ar = as.integer(year),
+    andel = as.numeric(value))
+
+if (anyDuplicated(bistand_cks[c("llkk", "ar")])) {
+  stop("Dubbla observationer i uppgifterna om ekonomiskt bistånd.")
+}
+
+bistand_jamforelse_cks <- bistand_cks |>
+  filter(ar %in% c(2015, 2025)) |>
+  pivot_wider(
+    names_from = ar,
+    values_from = andel,
+    names_prefix = "andel_") |>
+  mutate(
+    kommun = unname(cks_namn[llkk]),
+    kommun = fct_reorder(kommun, andel_2025))
+
+if (nrow(bistand_jamforelse_cks) != 14 ||
+    anyNA(bistand_jamforelse_cks$andel_2015) ||
+    anyNA(bistand_jamforelse_cks$andel_2025)) {
+  stop("Kontrollera ekonomiskt bistånd 2015 och 2025 för CKS-kommunerna.")
+}
+```
+
+```{r}
+#| label: graf-ekonomiskt-bistand-cks
+#| fig-width: 12.4
+#| fig-height: 8.5
+#| out-width: "100%"
+
+p_bistand_cks <- bistand_jamforelse_cks |>
+  ggplot(aes(y = kommun)) +
+  geom_segment(
+    aes(x = andel_2015, xend = andel_2025, yend = kommun),
+    color = "#C8CDD0", linewidth = 0.9) +
+  geom_point(aes(x = andel_2015, color = "2015"), size = 4) +
+  geom_point(aes(x = andel_2025, color = "2025"), size = 4) +
+  scale_color_manual(
+    values = c("2015" = cks_colors$green,
+               "2025" = cks_colors$blue),
+    breaks = c("2015", "2025"),
+    name = NULL) +
+  scale_x_continuous(
+    breaks = breaks_width(1),
+    labels = label_number(suffix = " %", decimal.mark = ","),
+    expand = expansion(mult = c(0.04, 0.08))) +
+  labs(
+    title = "Ekonomiskt bistånd i CKS-kommunerna",
+    subtitle = "Andel invånare med ekonomiskt bistånd, 2015 och 2025",
+    x = "Andel invånare",
+    y = NULL,
+    caption = "Källa: Socialstyrelsen, uppgifter hämtade via Kolada.") +
+  theme_cks(base_size = 14, grid_x = TRUE, grid_y = FALSE) +
+  theme(
+    axis.text.y = element_text(
+      size = 12, face = "bold", color = cks_colors$dark),
+    axis.text.x = element_text(size = 11),
+    legend.position = "bottom",
+    legend.text = element_text(size = 12),
+    plot.margin = margin(13, 20, 13, 16))
+
+p_bistand_cks
+```
+
+
+
+```{r}
+#| label: data-heatmap-bistand-cks
+
+# Alla kommuner och år ska synas, även vid eventuella bortfall.
+bistand_heatmap_cks <- expand_grid(
+  llkk = cks_koder,
+  ar = 2015:2025) |>
+  left_join(bistand_cks, by = c("llkk", "ar")) |>
+  mutate(
+    kommun = factor(
+      unname(cks_namn[llkk]),
+      levels = levels(bistand_jamforelse_cks$kommun)))
+
+if (nrow(bistand_heatmap_cks) != 14 * 11) {
+  stop("Kontrollera antalet kommun-år för heatmapen.")
+}
+```
+
+```{r}
+#| label: graf-heatmap-bistand-cks
+#| fig-width: 12.4
+#| fig-height: 7.5
+#| out-width: "100%"
+
+p_heatmap_bistand_cks <- bistand_heatmap_cks |>
+  ggplot(aes(x = ar, y = kommun, fill = andel)) +
+  geom_tile(
+    width = 0.94, height = 0.90,
+    color = "white", linewidth = 0.5) +
+  
+scale_fill_gradientn(
+  colours = c(
+    "#EEF4F2",
+    "#B6CED2",
+    "#78A1AF",
+    "#386F88",
+    "#173F56"
+  ),
+  values = scales::rescale(
+    c(1, 2.5, 4, 6, 8),
+    from = c(1, 8)
+  ),
+  limits = c(1, 8),
+  breaks = c(2, 4, 6, 8),
+  labels = label_number(
+    accuracy = 1,
+    decimal.mark = ","
+  ),
+  oob = scales::squish,
+  na.value = "#D8DDDF",
+  name = "Andel (%)",
+  guide = guide_colorbar(
+    barheight = grid::unit(6, "cm"),
+    barwidth = grid::unit(0.55, "cm")
+  )
+) +
+  scale_x_continuous(
+    breaks = 2015:2025,
+    expand = expansion(add = 0.55)) +
+  labs(
+    title = "Ekonomiskt bistånd i CKS-kommunerna över tid",
+    subtitle = "Andel invånare med ekonomiskt bistånd, 2015–2025",
+    x = NULL,
+    y = NULL,
+    caption = "Källa: Socialstyrelsen, uppgifter hämtade via Kolada.") +
+  theme_cks(base_size = 14, grid_x = FALSE, grid_y = FALSE) +
+  theme(
+    panel.grid = element_blank(),
+    panel.border = element_blank(),
+    axis.text.y = element_text(
+      size = 12, face = "bold", color = cks_colors$dark),
+    axis.text.x = element_text(size = 11),
+    axis.ticks.x = element_blank(),
+    legend.position = "right",
+    plot.margin = margin(13, 20, 13, 16))
+
+
+p_heatmap_bistand_cks
+```

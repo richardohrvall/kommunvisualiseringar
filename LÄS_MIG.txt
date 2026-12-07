@@ -1,0 +1,24 @@
+RÄTTNING AV MAPPSTRUKTUR (6 december 2026)
+
+Packa upp detta ZIP-arkiv i PROJEKTETS ROTMAPP (där .Rproj ligger).
+Arkivet innehåller endast:
+  bygg_webbplats.bat
+  kod/scripts/exportera_figurer.R
+
+Byggfilen anropar nu uttryckligen kod/scripts/exportera_figurer.R.
+Om den tidigare zip-filen skapade kod/exportera_figurer.R kan den gamla
+filen raderas; den används inte längre av byggfilen.
+
+Behåll befintliga mappar:
+  kod/            QMD-filer, R-tema och skript, inklusive kod/scripts/
+  data/           Data
+  resultat/       Exporterade figurer i tema/nationellt/ (och senare cks/)
+  presentationer/ QMD för HTML-bildspel och kort PowerPoint
+  webb/           Framtida interaktiv kommunatlas
+
+De befintliga root-filerna _quarto.yml och index.qmd behöver inte ändras.
+När du kör bygg_webbplats.bat skapas docs/ automatiskt. Den är en
+publiceringsmapp för den nuvarande nationella Quarto-webbplatsen,
+inte en ersättning för den befintliga webb/.
+
+Filerna behöver testköras på din dator, eftersom data saknas här.

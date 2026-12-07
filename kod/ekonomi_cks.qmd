@@ -1,0 +1,359 @@
+---
+title: "Kommunal ekonomi i CKS-kommunerna"
+format:
+  html:
+    toc: false
+execute:
+  echo: false
+  warning: false
+  message: false
+  results: hide
+---
+
+```{r}
+#| label: paket-och-tema
+
+library(tidyverse)
+library(readxl)
+library(janitor)
+library(here)
+library(pxweb)
+library(scales)
+library(rKolada)
+
+knitr::opts_chunk$set(
+  dev = c("ragg_png", "svg"),
+  dpi = 180,
+  echo = FALSE,
+  warning = FALSE,
+  message = FALSE,
+  results = "hide")
+
+source(here("kod", "theme_cks.R"))
+source(here("kod", "gemensamt.R"))
+```
+
+
+
+
+```{r}
+#| label: data-skattekraft-cks
+
+skattekraft_scb_cks <- pxweb_get_data(
+  "https://statistikdatabasen.scb.se/api/v2/tables/TAB3600/metadata?lang=sv",
+  query = list(
+    Region = c("00", cks_koder),
+    ContentsCode = "OE0101A0",
+    Tid = "2026"),
+  column.name.type = "code",
+  variable.value.type = "code") |>
+  as_tibble() |>
+  transmute(
+    llkk = Region,
+    kronor_per_inv = as.numeric(value))
+
+if (nrow(skattekraft_scb_cks) != 15 ||
+    anyNA(skattekraft_scb_cks$kronor_per_inv)) {
+  stop("Kontrollera uppgifterna om skattekraft från SCB.")
+}
+
+riket_skattekraft <- skattekraft_scb_cks |>
+  filter(llkk == "00") |>
+  pull(kronor_per_inv)
+
+skattekraft_cks <- skattekraft_scb_cks |>
+  filter(llkk %in% cks_koder) |>
+  mutate(
+    skattekraft = 100 * kronor_per_inv / riket_skattekraft,
+    kommun = unname(cks_namn[llkk]),
+    kommun = fct_reorder(kommun, skattekraft))
+```
+
+
+
+```{r}
+#| label: graf-skattekraft-cks
+#| fig-width: 12.4
+#| fig-height: 8.5
+#| out-width: "100%"
+
+p_skattekraft_cks <- skattekraft_cks |>
+  ggplot(aes(x = skattekraft, y = kommun)) +
+  geom_vline(
+    xintercept = 100,
+    color = cks_colors$coral,
+    linetype = "dashed",
+    linewidth = 0.8) +
+  geom_point(
+    color = cks_colors$blue,
+    size = 4) +
+  scale_x_continuous(
+    breaks = breaks_width(5),
+    labels = label_number(decimal.mark = ","),
+    expand = expansion(mult = c(0.06, 0.08))) +
+  labs(
+    title = "Skattekraften i CKS-kommunerna",
+    subtitle = "Skattekraft per invånare i förhållande till riket, 2026\nStreckad linje: riket (100)",
+    x = "Skattekraft (riket = 100)",
+    y = NULL,
+    caption = "Källa: SCB, Skatteunderlag och skattekraft.") +
+  theme_cks(base_size = 14, grid_x = TRUE, grid_y = FALSE) +
+  theme(
+    axis.text.y = element_text(
+      size = 12, face = "bold", color = cks_colors$dark),
+    axis.text.x = element_text(size = 11),
+    plot.margin = margin(13, 20, 13, 16))
+
+p_skattekraft_cks
+```
+
+
+
+```{r}
+#| label: data-soliditet-cks
+
+soliditet_kolada <- get_values(
+  kpi = "N03034",
+  period = 2025,
+  simplify = TRUE) |>
+  filter(
+    gender == "T",
+    str_detect(municipality_id, "^[0-9]{4}$"),
+    municipality_id != "0000") |>
+  transmute(
+    llkk = municipality_id,
+    soliditet = as.numeric(value))
+
+soliditet_median <- median(
+  soliditet_kolada$soliditet, na.rm = TRUE)
+
+soliditet_cks <- soliditet_kolada |>
+  filter(llkk %in% cks_koder) |>
+  mutate(
+    kommun = unname(cks_namn[llkk]),
+    kommun = fct_reorder(kommun, soliditet))
+
+if (nrow(soliditet_cks) != 14 ||
+    anyNA(soliditet_cks$soliditet)) {
+  stop("Kontrollera soliditetsuppgifterna för CKS-kommunerna.")
+}
+```
+
+
+```{r}
+#| label: graf-soliditet-cks
+#| fig-width: 12.4
+#| fig-height: 8.5
+#| out-width: "100%"
+
+p_soliditet_cks <- soliditet_cks |>
+  ggplot(aes(x = soliditet, y = kommun)) +
+  geom_vline(
+    xintercept = soliditet_median,
+    color = cks_colors$coral,
+    linetype = "dashed",
+    linewidth = 0.8) +
+  geom_point(
+    color = cks_colors$blue,
+    size = 4) +
+  scale_x_continuous(
+    breaks = breaks_width(10),
+    labels = label_number(suffix = " %", decimal.mark = ","),
+    expand = expansion(mult = c(0.06, 0.08))) +
+  labs(
+    title = "Soliditeten i CKS-kommunerna",
+    subtitle = paste0(
+      "Kommunkoncernens soliditet inklusive pensionsåtaganden, 2025\n",
+      "Streckad linje: medianen bland Sveriges kommuner (",
+      number(soliditet_median, accuracy = 0.1, decimal.mark = ","),
+      " %)"),
+    x = "Soliditet",
+    y = NULL,
+    caption = "Källa: Kolada.") +
+  theme_cks(base_size = 14, grid_x = TRUE, grid_y = FALSE) +
+  theme(
+    axis.text.y = element_text(
+      size = 12, face = "bold", color = cks_colors$dark),
+    axis.text.x = element_text(size = 11),
+    plot.margin = margin(13, 20, 13, 16))
+
+p_soliditet_cks
+```
+
+
+
+
+```{r}
+#| label: data-laneskuld-cks
+
+laneskuld_cks <- read_excel(
+  here("data", "ekonomi",
+       "Dataunderlag_den_kommunala_låneskulden_2026.xlsx"),
+  sheet = "jämföraren",
+  col_types = "text") |>
+  clean_names() |>
+  filter(region == "0", koncern == "1") |>
+  transmute(
+    llkk = str_pad(kommunkod, 4, pad = "0"),
+    ar = as.integer(ar),
+    laneskuld_per_inv = as.numeric(laneskuld_per_invanare_kr)) |>
+  filter(llkk %in% cks_koder, ar %in% c(2010, 2025))
+
+kpi <- pxweb_get_data(
+  "https://statistikdatabasen.scb.se/api/v2/tables/TAB7052/metadata?lang=sv",
+  query = list(
+    Tid = c("2010", "2025"),
+    ContentsCode = pxweb_all()),
+  column.name.type = "code",
+  variable.value.type = "code") |>
+  as_tibble() |>
+  transmute(
+    ar = as.integer(Tid),
+    kpi = as.numeric(value))
+
+kpi_2025 <- kpi |>
+  filter(ar == 2025) |>
+  pull(kpi)
+
+laneskuld_jamforelse_cks <- laneskuld_cks |>
+  left_join(kpi, by = "ar") |>
+  mutate(skuld_tkr = laneskuld_per_inv * kpi_2025 / kpi / 1000) |>
+  select(llkk, ar, skuld_tkr) |>
+  pivot_wider(
+    names_from = ar,
+    values_from = skuld_tkr,
+    names_prefix = "skuld_") |>
+  mutate(
+    kommun = unname(cks_namn[llkk]),
+    forandring = skuld_2025 - skuld_2010,
+    kommun = fct_reorder(kommun, skuld_2025))
+
+if (nrow(laneskuld_jamforelse_cks) != 14 ||
+    anyNA(laneskuld_jamforelse_cks$skuld_2010) ||
+    anyNA(laneskuld_jamforelse_cks$skuld_2025)) {
+  stop("Kontrollera låneskuldsuppgifterna för CKS-kommunerna.")
+}
+```
+
+
+```{r}
+#| label: graf-laneskuld-cks
+#| fig-width: 12.4
+#| fig-height: 8.5
+#| out-width: "100%"
+
+p_laneskuld_cks <- laneskuld_jamforelse_cks |>
+  ggplot(aes(y = kommun)) +
+  geom_segment(aes(x = skuld_2010, xend = skuld_2025,
+                 yend = kommun),
+             color = "#C8CDD0", linewidth = 0.9) +
+  geom_point(
+    aes(x = skuld_2010, color = "2010"),
+    size = 4) +
+  geom_point(
+    aes(x = skuld_2025, color = "2025"),
+    size = 4) +
+  scale_color_manual(
+    values = c(
+      "2010" = cks_colors$green,
+      "2025" = cks_colors$blue),
+    breaks = c("2010", "2025"),
+    name = NULL) +
+  scale_x_continuous(
+    breaks = breaks_width(25),
+    labels = label_number(suffix = " tkr", decimal.mark = ","),
+    expand = expansion(mult = c(0.03, 0.08))) +
+  labs(
+    title = "Kommunkoncernernas låneskuld i CKS-kommunerna",
+    subtitle = "Låneskuld per invånare, 2010 och 2025. Tusental kronor i 2025 års priser.",
+    x = "Låneskuld per invånare",
+    y = NULL,
+    caption = "Källa: Kommuninvest och SCB.") +
+  theme_cks(base_size = 14, grid_x = TRUE, grid_y = FALSE) +
+  theme(
+    axis.text.y = element_text(
+      size = 12, face = "bold", color = cks_colors$dark),
+    axis.text.x = element_text(size = 11),
+    legend.position = "bottom",
+    legend.text = element_text(size = 12),
+    plot.margin = margin(13, 20, 13, 16))
+
+p_laneskuld_cks
+```
+
+
+
+
+```{r}
+#| label: data-skattesats-cks
+
+skattesatser_scb_cks <- pxweb_get_data(
+  "https://statistikdatabasen.scb.se/api/v2/tables/TAB2017/metadata?lang=sv",
+  query = list(
+    Region = c("00", cks_koder),
+    ContentsCode = "OE0101D1",
+    Tid = "2026"),
+  column.name.type = "code",
+  variable.value.type = "code") |>
+  as_tibble() |>
+  transmute(
+    llkk = Region,
+    skattesats = as.numeric(value))
+
+if (nrow(skattesatser_scb_cks) != 15 ||
+    anyNA(skattesatser_scb_cks$skattesats)) {
+  stop("Kontrollera skattesatserna från SCB.")
+}
+
+riket_skattesats <- skattesatser_scb_cks |>
+  filter(llkk == "00") |>
+  pull(skattesats)
+
+skattesats_cks <- skattesatser_scb_cks |>
+  filter(llkk %in% cks_koder) |>
+  mutate(
+    kommun = unname(cks_namn[llkk]),
+    kommun = fct_reorder(kommun, skattesats))
+```
+
+
+```{r}
+#| label: graf-skattesats-cks
+#| fig-width: 12.4
+#| fig-height: 8.5
+#| out-width: "100%"
+
+p_skattesats_cks <- skattesats_cks |>
+  ggplot(aes(x = skattesats, y = kommun)) +
+  geom_vline(
+    xintercept = riket_skattesats,
+    color = cks_colors$coral,
+    linetype = "dashed",
+    linewidth = 0.8) +
+  geom_point(
+    color = cks_colors$blue,
+    size = 4) +
+  scale_x_continuous(
+    breaks = breaks_width(0.5),
+    labels = label_number(accuracy = 0.1, decimal.mark = ","),
+    expand = expansion(mult = c(0.06, 0.08))) +
+  labs(
+    title = "Den totala kommunala skattesatsen i CKS-kommunerna",
+    subtitle = paste0(
+      "Kommun- och regionskatt, 2026\n",
+      "Streckad linje: riksgenomsnittet (",
+      number(riket_skattesats, accuracy = 0.01,
+             decimal.mark = ","), " %)"),
+    x = "Total kommunal skattesats (%)",
+    y = NULL,
+    caption = "Källa: SCB, Kommunala skattesatser.") +
+  theme_cks(base_size = 14, grid_x = TRUE, grid_y = FALSE) +
+  theme(
+    axis.text.y = element_text(
+      size = 12, face = "bold", color = cks_colors$dark),
+    axis.text.x = element_text(size = 11),
+    plot.margin = margin(13, 20, 13, 16))
+
+p_skattesats_cks
+```
+

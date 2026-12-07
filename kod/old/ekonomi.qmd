@@ -1,0 +1,506 @@
+---
+title: "Ekonomi i Sveriges kommuner"
+format: html
+execute:
+  echo: true
+  warning: false
+  message: false
+---
+
+## Ekonomiska förhållanden efter kommuntyp
+
+
+```{r}
+#| label: paket-och-tema
+library(tidyverse)
+library(readxl)
+library(janitor)
+library(here)
+library(pxweb)
+library(scales)
+library(ggbeeswarm)
+library(sf)
+library(scico)
+library(cowplot)
+
+knitr::opts_chunk$set(dev = "ragg_png",
+                      dpi = 180)
+
+source(here("kod", "theme_cks.R"))
+source(here("kod", "gemensamt.R"))
+
+
+```
+
+
+## Skattekraft
+
+```{r}
+
+
+skattekraft <- pxweb_get_data(
+  "https://statistikdatabasen.scb.se/api/v2/tables/TAB3600/metadata?lang=sv",
+  query = list(Region = pxweb_all(),
+               ContentsCode = "OE0101A0",
+               Tid = pxweb_all()),
+  column.name.type = "code",
+  variable.value.type = "code") |>
+  as_tibble() |>
+  filter(Region == "00" | str_detect(Region, "^[0-9]{4}$")) |>
+  transmute(llkk = Region,
+            ar = as.integer(Tid),
+            kronor_per_inv = as.numeric(value)) |>
+  group_by(ar) |>
+  mutate(skattekraft = 100 * kronor_per_inv /
+           kronor_per_inv[llkk == "00"]) |>
+  ungroup() |>
+  filter(llkk != "00") |>
+  select(llkk, ar, skattekraft)
+
+
+skattekraft |>
+  filter(ar == 2026) |>
+  left_join(tillvaxt26, by = "llkk") |>
+  mutate(kommuntyp = factor(kommuntyp,
+                            levels = c("Landsbygdskommuner",
+                                       "Blandade kommuner",
+                                       "Storstadskommuner"))) |>
+  ggplot(aes(x = skattekraft, y = kommuntyp,
+             color = kommuntyp)) +
+  geom_vline(xintercept = 100, color = cks_colors$border,
+             linetype = "dashed", linewidth = 0.6) +
+  ggbeeswarm::geom_quasirandom(orientation = "y", width = 0.28,
+                              size = 2.2, alpha = 0.7) +
+  scale_color_manual(values = farger_grupp,
+                     guide = "none") +
+  scale_x_continuous(breaks = breaks_width(20)) +
+  labs(title = "Skattekraften är generellt lägre i landsbygdskommunerna",
+     subtitle = "Varje punkt motsvarar en kommun. Den streckade linjen visar riksgenomsnittet (100).",
+     x = "Skattekraft per invånare (riket = 100)",
+     y = NULL,
+     caption = "Källa: SCB och Tillväxtverket. Kommuntyper enligt 2026 års indelning.")  +
+  theme_cks(grid_x = TRUE, grid_y = FALSE)
+
+
+```
+
+
+```{r}
+
+skattekraft |>
+  filter(ar >= 2003) |>
+  left_join(tillvaxt26, by = "llkk") |>
+  group_by(kommuntyp, ar) |>
+  summarise(skattekraft = median(skattekraft, na.rm = TRUE),
+            .groups = "drop") |>
+  ggplot(aes(x = ar, y = skattekraft, color = kommuntyp)) +
+  geom_hline(yintercept = 100, linetype = "dashed",
+             color = cks_colors$grey, linewidth = 0.6) +
+  geom_line(linewidth = 1.4) +
+  geom_text(data = \(d) d |> filter(ar == 2026),
+            aes(label = kommuntyp),
+            hjust = 0, nudge_x = 0.5,
+            size = 5, show.legend = FALSE) +
+  scale_color_manual(values = farger_grupp,
+                     guide = "none") +
+  scale_x_continuous(breaks = c(2003, seq(2005, 2025, 5)),
+                     limits = c(2003, 2035),
+                     expand = expansion(mult = 0)) +
+  scale_y_continuous(breaks = breaks_width(5),
+                     labels = label_number(suffix = " %")) +
+  labs(title = "Hur har skillnaderna i skattekraft utvecklats?",
+       subtitle = "Medianvärde bland kommunerna efter kommuntyp, 2003–2026. Riket = 100.",
+       x = "År",
+       y = "Skattekraft i förhållande till riket",
+       caption = "Källa: SCB och Tillväxtverket. Kommuntyper enligt 2026 års indelning.") +
+  theme_cks(grid_x = TRUE)
+
+```
+
+## Soliditet
+
+```{r}
+
+
+# Soliditet, kommuner 1998–2025
+soliditet <- pxweb_get_data(
+  "https://statistikdatabasen.scb.se/api/v2/tables/TAB6779/metadata?lang=sv",
+  query = list(Region = pxweb_all(),
+               Balansraknposter = c("075", "070"),
+               ContentsCode = "000008H4",
+               Tid = pxweb_all()),
+  column.name.type = "code",
+  variable.value.type = "code") |>
+  as_tibble() |>
+  filter(str_detect(Region, "^[0-9]{4}$")) |>
+  transmute(llkk = Region,
+            ar = as.integer(Tid),
+            post = Balansraknposter,
+            belopp = as.numeric(value)) |>
+  pivot_wider(names_from = post, values_from = belopp) |>
+  transmute(llkk, ar,
+            soliditet = 100 * `075` / `070`)
+
+
+soliditet |>
+  filter(ar == 2025, llkk %in% cks_koder) |>
+  mutate(kommun = fct_reorder(unname(cks_namn[llkk]), soliditet)) |>
+  ggplot(aes(x = soliditet, y = kommun)) +
+  geom_vline(xintercept = median(soliditet$soliditet[soliditet$ar == 2025],
+                                 na.rm = TRUE),
+             color = cks_colors$grey,
+             linetype = "dashed",
+             linewidth = 0.6) +
+  geom_point(size = 3.5, color = cks_colors$blue) +
+  scale_x_continuous(labels = label_number(suffix = " %")) +
+  labs(title = "Stora skillnader i soliditet mellan CKS-kommunerna",
+       subtitle = "Kommunernas soliditet 2025. Streckad linje visar medianen bland Sveriges kommuner.",
+       x = "Soliditet",
+       y = NULL,
+       caption = "Källa: SCB, Räkenskapssammandrag för kommuner.") +
+  theme_cks(grid_x = TRUE)
+
+
+```
+
+
+```{r}
+soliditet |>
+  filter(ar == 2025) |>
+  inner_join(skattekraft |>
+               filter(ar == 2025) |>
+               select(llkk, skattekraft),
+             by = "llkk") |>
+  left_join(tillvaxt26, by = "llkk") |>
+  ggplot(aes(x = skattekraft, y = soliditet,
+             color = kommuntyp)) +
+  geom_point(size = 2.5, alpha = 0.75) +
+  geom_smooth(aes(group = 1),
+              method = "lm", se = FALSE,
+              color = cks_colors$dark,
+              linewidth = 0.8, linetype = "dashed") +
+  scale_color_manual(values = farger_grupp,
+                     name = NULL) +
+  scale_y_continuous(labels = scales::label_number(suffix = " %")) +
+  labs(title = "Har kommuner med hög skattekraft också hög soliditet?",
+       subtitle = "Sveriges kommuner, 2025. Varje punkt motsvarar en kommun.",
+       x = "Skattekraft (riket = 100)",
+       y = "Soliditet",
+       caption = "Källa: SCB och Tillväxtverket. Kommuntyper enligt 2026 års indelning.") +
+  theme_cks(grid_x = TRUE, grid_y = TRUE) +
+  theme(legend.position = "bottom")
+
+
+soliditet |>
+  filter(ar == 2025, soliditet < 0) |>
+  mutate(kommun = unname(cks_namn[llkk])) |>
+  select(llkk, ar, soliditet)
+```
+
+```{r}
+
+soliditet_koncern <- rKolada::get_values(
+  kpi = "N03034",
+  period = c(2010, 2025),
+  simplify = TRUE) |>
+  filter(gender == "T",
+         str_detect(municipality_id, "^[0-9]{4}$")) |>
+  transmute(llkk = municipality_id,
+            ar = as.integer(year),
+            soliditet = as.numeric(value)) |> 
+  filter(llkk != "0000")
+
+
+
+soliditet_koncern |>
+  filter(llkk != "0000") |>
+  pivot_wider(names_from = ar, values_from = soliditet,
+              names_prefix = "soliditet_") |>
+  drop_na(soliditet_2010, soliditet_2025) |>
+  left_join(tillvaxt26, by = "llkk") |>
+  ggplot(aes(x = soliditet_2010, y = soliditet_2025,
+             color = kommuntyp)) +
+  geom_abline(slope = 1, intercept = 0,
+              linetype = "dashed",
+              color = cks_colors$grey,
+              linewidth = 0.7) +
+  geom_point(size = 2.5, alpha = 0.75) +
+  scale_color_manual(values = farger_grupp,
+                     name = NULL) +
+  scale_x_continuous(breaks = seq(-60, 80, 20),
+                     limits = c(-60, 80),
+                     labels = label_number(suffix = " %"),
+                     expand = expansion(mult = 0)) +
+  scale_y_continuous(breaks = seq(-60, 80, 20),
+                     limits = c(-60, 80),
+                     labels = label_number(suffix = " %"),
+                     expand = expansion(mult = 0)) +
+  coord_equal() +
+  labs(title = "Soliditeten har förbättrats i nio av tio kommunkoncerner",
+       subtitle = "Soliditet inklusive pensionsåtaganden, 2010 och 2025. Medianökning: 16,3 procentenheter.",
+       x = "Soliditet 2010",
+       y = "Soliditet 2025",
+       caption = "Källa: Kolada och Tillväxtverket. 289 kommuner med uppgifter för båda åren.") +
+  theme_cks(grid_x = TRUE, grid_y = TRUE) +
+  theme(legend.position = "bottom",
+      plot.title.position = "plot")
+
+
+soliditet_koncern |>
+  filter(ar %in% c(2010, 2025)) |>
+  pivot_wider(names_from = ar, values_from = soliditet,
+              names_prefix = "soliditet_") |>
+  summarise(andel_okning = 100 * mean(soliditet_2025 > soliditet_2010,
+                                      na.rm = TRUE),
+            median_forandring = median(soliditet_2025 - soliditet_2010,
+                                      na.rm = TRUE),
+            antal_kommuner = sum(!is.na(soliditet_2010) &
+                                   !is.na(soliditet_2025)))
+
+tillvaxt26 |>
+  select(llkk) |>
+  crossing(ar = c(2010L, 2025L)) |>
+  left_join(soliditet_koncern, by = c("llkk", "ar")) |>
+  filter(is.na(soliditet)) |>
+  select(llkk, ar, soliditet)
+```
+
+
+
+```{r}
+
+
+skattesats <- pxweb_get_data(
+  "https://statistikdatabasen.scb.se/api/v2/tables/TAB2017/metadata?lang=sv",
+  query = list(Region = pxweb_all(),
+               ContentsCode = "OE0101D2",
+               Tid = "2026"),
+  column.name.type = "code",
+  variable.value.type = "code") |>
+  as_tibble() |>
+  filter(str_detect(Region, "^[0-9]{4}$"),
+         Region != "0980") |>
+  transmute(llkk = Region,
+            ar = as.integer(Tid),
+            skattesats = as.numeric(value))
+
+
+skattesats |>
+  left_join(tillvaxt26, by = "llkk") |>
+  mutate(kommuntyp = factor(kommuntyp,
+                            levels = c("Landsbygdskommuner",
+                                       "Blandade kommuner",
+                                       "Storstadskommuner"))) |>
+  ggplot(aes(x = skattesats, y = kommuntyp,
+             color = kommuntyp)) +
+  ggbeeswarm::geom_quasirandom(orientation = "y",
+                              width = 0.28,
+                              size = 2.2,
+                              alpha = 0.75) +
+  scale_color_manual(values = farger_grupp,
+                     guide = "none") +
+  scale_x_continuous(breaks = breaks_width(1),
+                     labels = label_number(suffix = " %",
+                                           decimal.mark = ",")) +
+  labs(title = "Storstadskommunerna har generellt lägre skattesatser",
+       subtitle = "Kommunernas skattesatser 2026, exklusive regionskatt. Varje punkt motsvarar en kommun.",
+       x = "Kommunens skattesats (%)",
+       y = NULL,
+       caption = "Källa: SCB och Tillväxtverket. Gotland ingår inte.") +
+  theme_cks(grid_x = TRUE, grid_y = FALSE)
+
+
+
+skattekraft |>
+  filter(ar == 2026) |>
+  inner_join(skattesats, by = c("llkk", "ar")) |>
+  left_join(tillvaxt26, by = "llkk") |>
+  ggplot(aes(x = skattekraft, y = skattesats,
+             color = kommuntyp)) +
+  geom_point(size = 2.5, alpha = 0.75) +
+  geom_smooth(aes(group = 1),
+              method = "lm", se = FALSE,
+              color = cks_colors$dark,
+              linewidth = 0.8, linetype = "dashed") +
+  scale_color_manual(values = farger_grupp,
+                     name = NULL) +
+  scale_x_continuous(breaks = breaks_width(20)) +
+  scale_y_continuous(breaks = breaks_width(1),
+                     labels = label_number(suffix = " %",
+                                           decimal.mark = ",")) +
+  labs(title = "Har kommuner med lägre skattekraft högre kommunalskatt?",
+       subtitle = "Kommunal skattesats och skattekraft, 2026. Varje punkt motsvarar en kommun.",
+       x = "Skattekraft (riket = 100)",
+       y = "Skattesats till kommun",
+       caption = "Källa: SCB och Tillväxtverket. Gotland ingår inte.") +
+  theme_cks(grid_x = TRUE, grid_y = TRUE) +
+  theme(legend.position = "bottom")
+
+
+```
+
+
+```{r}
+
+laneskuld <- read_excel(
+  here("data", "ekonomi",
+       "Dataunderlag_den_kommunala_låneskulden_2026.xlsx"),
+  sheet = "jämföraren",
+  col_types = "text") |>
+  clean_names() |>
+  filter(region == "0",
+         koncern == "1") |>
+  transmute(llkk = str_pad(kommunkod, 4, pad = "0"),
+          kommun = str_to_title(kommun_region),
+          ar = as.integer(ar),
+          laneskuld_per_inv = as.numeric(laneskuld_per_invanare_kr),
+          laneskuld = as.numeric(laneskuld)) |>
+  filter(llkk %in% tillvaxt26$llkk)
+
+
+laneskuld |>
+  group_by(ar) |>
+  summarise(kommuner = n_distinct(llkk),
+            saknade = sum(is.na(laneskuld_per_inv)),
+            .groups = "drop")
+
+
+
+laneskuld |>
+  filter(ar == 2025) |>
+  left_join(tillvaxt26, by = "llkk") |>
+  mutate(kommuntyp = factor(kommuntyp,
+                            levels = c("Landsbygdskommuner",
+                                       "Blandade kommuner",
+                                       "Storstadskommuner"))) |>
+  ggplot(aes(x = laneskuld_per_inv / 1000,
+             y = kommuntyp,
+             color = kommuntyp)) +
+  ggbeeswarm::geom_quasirandom(orientation = "y",
+                              width = 0.28,
+                              size = 2.2,
+                              alpha = 0.75) +
+  scale_color_manual(values = farger_grupp,
+                     guide = "none") +
+  scale_x_continuous(breaks = breaks_width(25),
+                     labels = label_number(suffix = " tkr")) +
+  labs(title = "Stora skillnader i låneskuld mellan kommunerna",
+       subtitle = "Kommunkoncernens låneskuld per invånare, 2025. Varje punkt är en kommun.",
+       x = "Låneskuld per invånare",
+       y = NULL,
+       caption = "Källa: Kommuninvest och Tillväxtverket.") +
+  theme_cks(grid_x = TRUE, grid_y = FALSE)
+
+```
+
+```{r}
+
+kpi <- pxweb_get_data(
+  "https://statistikdatabasen.scb.se/api/v2/tables/TAB7052/metadata?lang=sv",
+  query = list(Tid = as.character(2010:2025),
+               ContentsCode = pxweb_all()),
+  column.name.type = "code",
+  variable.value.type = "code") |>
+  as_tibble() |>
+  transmute(ar = as.integer(Tid),
+            kpi = as.numeric(value))
+
+kpi_2025 <- kpi |>
+  filter(ar == 2025) |>
+  pull(kpi)
+
+
+laneskuld |>
+  left_join(kpi, by = "ar") |>
+  left_join(tillvaxt26, by = "llkk") |>
+  mutate(laneskuld_fast = laneskuld_per_inv * kpi_2025 / kpi / 1000) |>
+  group_by(kommuntyp, ar) |>
+  summarise(laneskuld_fast = median(laneskuld_fast, na.rm = TRUE),
+            .groups = "drop") |>
+  ggplot(aes(x = ar, y = laneskuld_fast, color = kommuntyp)) +
+  geom_line(linewidth = 1.4) +
+  geom_text(data = \(d) d |> filter(ar == 2025),
+            aes(label = kommuntyp),
+            hjust = 0, nudge_x = 0.4,
+            size = 5, show.legend = FALSE) +
+  scale_color_manual(values = farger_grupp,
+                     guide = "none") +
+  scale_x_continuous(breaks = seq(2010, 2025, 5),
+                     limits = c(2010, 2034),
+                     expand = expansion(mult = 0)) +
+  scale_y_continuous(breaks = breaks_width(10),
+                     labels = label_number(suffix = " tkr"),
+                     expand = expansion(mult = c(0.05, 0.1))) +
+  labs(title = "Kommunkoncernernas låneskuld har ökat kraftigt sedan 2010",
+       subtitle = "Medianvärde bland kommunerna efter kommuntyp, 2010–2025. Tusental kronor per invånare i 2025 års priser.",
+       x = "År",
+       y = "Låneskuld per invånare",
+       caption = "Källa: Kommuninvest, SCB och Tillväxtverket.") +
+  theme_cks(grid_x = TRUE)
+
+
+
+
+laneskuld |>
+  filter(ar %in% c(2010, 2025)) |>
+  left_join(kpi, by = "ar") |>
+  mutate(skuld_tkr = laneskuld_per_inv * kpi_2025 / kpi / 1000) |>
+  select(llkk, kommun, ar, skuld_tkr) |>
+  pivot_wider(names_from = ar, values_from = skuld_tkr,
+              names_prefix = "skuld_") |>
+  mutate(okning_tkr = skuld_2025 - skuld_2010,
+         okning_procent = if_else(skuld_2010 > 0,
+                                  100 * okning_tkr / skuld_2010,
+                                  NA_real_)) |>
+  arrange(desc(okning_tkr)) |>
+  slice_head(n = 15) |>
+  mutate(across(where(is.numeric), \(x) round(x, 1)))
+
+
+laneskuld |>
+  filter(llkk %in% c("1882", "0687")) |>
+  left_join(kpi, by = "ar") |>
+  mutate(skuld_tkr = laneskuld_per_inv * kpi_2025 / kpi / 1000) |>
+  ggplot(aes(x = ar, y = skuld_tkr, color = kommun)) +
+  geom_line(linewidth = 1.4) +
+  geom_point(size = 2) +
+  scale_color_manual(values = c("Askersund" = cks_colors$blue,
+                                "Tranås" = cks_colors$coral)) +
+  scale_x_continuous(breaks = seq(2010, 2025, 5)) +
+  scale_y_continuous(labels = label_number(suffix = " tkr")) +
+  labs(title = "Kraftigt ökad låneskuld i Askersund och Tranås",
+       subtitle = "Kommunkoncernens låneskuld per invånare, 2010–2025. Fasta priser.",
+       x = "År",
+       y = "Låneskuld per invånare",
+       color = NULL,
+       caption = "Källa: Kommuninvest och SCB.") +
+  theme_cks(grid_x = TRUE)
+
+
+
+laneskuld |>
+  filter(ar %in% c(2010, 2025)) |>
+  left_join(kpi, by = "ar") |>
+  mutate(skuld_tkr = laneskuld_per_inv * kpi_2025 / kpi / 1000) |>
+  select(llkk, kommun, ar, skuld_tkr) |>
+  pivot_wider(names_from = ar, values_from = skuld_tkr,
+              names_prefix = "skuld_") |>
+  mutate(okning_tkr = skuld_2025 - skuld_2010) |>
+  slice_max(okning_tkr, n = 15, with_ties = FALSE) |>
+  mutate(kommun = fct_reorder(kommun, okning_tkr)) |>
+  ggplot(aes(x = okning_tkr, y = kommun)) +
+  geom_col(fill = cks_colors$blue, width = 0.7) +
+  geom_text(aes(label = paste0("+", round(okning_tkr), " tkr")),
+            hjust = -0.15, size = 4) +
+  scale_x_continuous(breaks = breaks_width(25),
+                     labels = label_number(suffix = " tkr"),
+                     expand = expansion(mult = c(0, 0.16))) +
+  labs(title = "Här har kommunkoncernernas låneskuld ökat mest",
+       subtitle = "De 15 största ökningarna av låneskuld per invånare, 2010–2025. 2025 års priser.",
+       x = "Ökning av låneskuld per invånare",
+       y = NULL,
+       caption = "Källa: Kommuninvest och SCB.") +
+  theme_cks(grid_x = TRUE, grid_y = FALSE)
+
+```
+
