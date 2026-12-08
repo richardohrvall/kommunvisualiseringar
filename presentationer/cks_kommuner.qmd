@@ -1,0 +1,105 @@
+---
+lang: sv
+slide-level: 2
+format:
+  revealjs:
+    theme: simple
+    css: presentationsstil.css
+    transition: fade
+    slide-number: true
+    progress: true
+    controls: true
+    width: 1600
+    height: 900
+    margin: 0
+    center: true
+    embed-resources: true
+  pptx:
+    reference-doc: pptx_mall.pptx
+execute:
+  echo: false
+  warning: false
+  message: false
+---
+
+## {background-image="cks/bilder/titel.png" background-size="cover" background-position="center"}
+
+## {background-image="cks/bilder/demografi.png" background-size="cover" background-position="center"}
+
+## {.graf-slide}
+
+![](../resultat/demografi/cks/graf-karta-cks-kommuner-1.png){.graf width="92%"}
+
+## {.graf-slide}
+
+![](../resultat/demografi/cks/graf-befolkningsutveckling-cks-1975-1.png){.graf width="92%"}
+
+## {.graf-slide}
+
+![](../resultat/demografi/cks/graf-befolkningsforandring-cks-20-ar-1.png){.graf width="92%"}
+
+## {.graf-slide}
+
+![](../resultat/demografi/cks/graf-aldersstruktur-cks-2025-1.png){.graf width="92%"}
+
+## {background-image="cks/bilder/arbetsmarknad.png" background-size="cover" background-position="center"}
+
+## {.graf-slide}
+
+![](../resultat/arbetsmarknad/cks/graf-naringsstruktur-cks-1.png){.graf width="92%"}
+
+## {.graf-slide}
+
+![](../resultat/arbetsmarknad/cks/graf-utpendling-karta-cks-1.png){.graf width="92%"}
+
+## {background-image="cks/bilder/ekonomi.png" background-size="cover" background-position="center"}
+
+## {.graf-slide}
+
+![](../resultat/ekonomi/cks/graf-skattekraft-cks-1.png){.graf width="92%"}
+
+## {.graf-slide}
+
+![](../resultat/ekonomi/cks/graf-skattesats-cks-1.png){.graf width="92%"}
+
+## {background-image="cks/bilder/socioekonomi.png" background-size="cover" background-position="center"}
+
+## {.graf-slide}
+
+![](../resultat/socioekonomi/cks/graf-utbildning-cks-1.png){.graf width="92%"}
+
+## {.graf-slide}
+
+![](../resultat/socioekonomi/cks/graf-inkomster-cks-1.png){.graf width="92%"}
+
+## {.graf-slide}
+
+![](../resultat/socioekonomi/cks/graf-heatmap-bistand-cks-1.png){.graf width="92%"}
+
+## {background-image="cks/bilder/valfard_service.png" background-size="cover" background-position="center"}
+
+## {.graf-slide}
+
+![](../resultat/valfard_service/cks/graf-forskola-cks-1.png){.graf width="92%"}
+
+## {.graf-slide}
+
+![](../resultat/valfard_service/cks/graf-aldreomsorg-cks-1.png){.graf width="92%"}
+
+## {.graf-slide}
+
+![](../resultat/valfard_service/cks/graf-dagligvaror-cks-1.png){.graf width="92%"}
+
+## {background-image="cks/bilder/demokrati.png" background-size="cover" background-position="center"}
+
+## {.graf-slide}
+
+![](../resultat/demokrati/cks/graf-valdeltagande-cks-1.png){.graf width="92%"}
+
+## {.graf-slide}
+
+![](../resultat/demokrati/cks/graf-partistod-cks-1.png){.graf width="92%"}
+
+## Utforska alla figurer {.avslutning-slide background-color="#1E484A"}
+
+[richardohrvall.github.io/kommunvisualiseringar/](https://richardohrvall.github.io/kommunvisualiseringar/)

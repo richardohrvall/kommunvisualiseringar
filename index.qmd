@@ -131,6 +131,38 @@ source("kod/scripts/skapa_startsideskarta.R", local = TRUE)
   </a>
 </div>
 
+
+<section class="kommun-presentationer">
+  <h2 class="kommun-sektionsrubrik">Presentationer</h2>
+  <p class="kommun-sektionsingress">
+    Ett urval av figurerna finns också som presentationer.
+  </p>
+
+  <p>
+    <strong>Sveriges 290 kommuner</strong><br>
+    <a href="presentationer/sveriges_290_kommuner.html">
+      Visa presentationen
+    </a>
+    ·
+    <a href="presentationer/sveriges_290_kommuner.pptx">
+      Ladda ned PowerPoint
+    </a>
+  </p>
+
+  <p>
+    <strong>CKS:s 14 kommuner</strong><br>
+    <a href="presentationer/cks_kommuner.html">
+      Visa presentationen
+    </a>
+    ·
+    <a href="presentationer/cks_kommuner.pptx">
+      Ladda ned PowerPoint
+    </a>
+  </p>
+</section>
+
+
+
 ::: {.kommun-om}
 
 ## Om materialet {.kommun-sektionsrubrik}
