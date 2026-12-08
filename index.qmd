@@ -132,7 +132,7 @@ source("kod/scripts/skapa_startsideskarta.R", local = TRUE)
 </div>
 
 
-<section class="kommun-presentationer">
+<section class="kommun-presentationer kommun-om">
   <h2 class="kommun-sektionsrubrik">Presentationer</h2>
   <p class="kommun-sektionsingress">
     Ett urval av figurerna finns också som presentationer.
