@@ -1,0 +1,11 @@
+Lagg EN RAD under format: / html: i projektets befintliga _quarto.yml:
+
+format:
+  html:
+    include-after-body: webb/grafnedladdning.html
+    # ... behall alla ovriga html-installningar som redan finns ...
+
+Detta gor att nedladdningslankarna kommer tillbaka automatiskt efter
+framtida renderingar av webbsidans tolv QMD-filer.
+Byt INTE ut hela _quarto.yml eftersom din aktuella projektfil kan ha fler teman
+eller navigeringsinstallningar an den version jag har har.

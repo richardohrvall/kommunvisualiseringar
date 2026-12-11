@@ -134,31 +134,19 @@ source("kod/scripts/skapa_startsideskarta.R", local = TRUE)
 
 <section class="kommun-presentationer kommun-om">
   <h2 class="kommun-sektionsrubrik">Presentationer</h2>
-  <p class="kommun-sektionsingress">
-    Ett urval av figurerna finns också som presentationer.
-  </p>
+  <p>Presentationerna finns som bildspel i webbläsaren och som PowerPoint.</p>
 
-  <p>
-    <strong>Sveriges 290 kommuner</strong><br>
-    <a href="presentationer/sveriges_290_kommuner.html">
-      Visa presentationen
-    </a>
-    ·
-    <a href="presentationer/sveriges_290_kommuner.pptx">
-      Ladda ned PowerPoint
-    </a>
-  </p>
+  <p><strong>Sveriges 290 kommuner</strong></p>
+  <p>Kurerad: <a href="presentationer/sveriges_290_kommuner.html">Visa bildspel</a> ·
+     <a href="presentationer/sveriges_290_kommuner.pptx">PowerPoint</a></p>
+  <p>Alla grafer: <a href="presentationer/sveriges_290_kommuner_alla.html">Visa bildspel</a> ·
+     <a href="presentationer/sveriges_290_kommuner_alla.pptx">PowerPoint</a></p>
 
-  <p>
-    <strong>CKS:s 14 kommuner</strong><br>
-    <a href="presentationer/cks_kommuner.html">
-      Visa presentationen
-    </a>
-    ·
-    <a href="presentationer/cks_kommuner.pptx">
-      Ladda ned PowerPoint
-    </a>
-  </p>
+  <p><strong>CKS:s 14 kommuner</strong></p>
+  <p>Kurerad: <a href="presentationer/cks_kommuner.html">Visa bildspel</a> ·
+     <a href="presentationer/cks_kommuner.pptx">PowerPoint</a></p>
+  <p>Alla grafer: <a href="presentationer/cks_kommuner_alla.html">Visa bildspel</a> ·
+     <a href="presentationer/cks_kommuner_alla.pptx">PowerPoint</a></p>
 </section>
 
 

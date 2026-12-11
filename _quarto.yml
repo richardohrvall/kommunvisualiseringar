@@ -55,6 +55,7 @@ website:
 format:
   html:
     theme: cosmo
+    include-after-body: webb/grafnedladdning.html
     toc: true
     toc-depth: 2
     code-fold: false

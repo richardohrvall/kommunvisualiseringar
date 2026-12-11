@@ -1,0 +1,178 @@
+---
+title: "Sveriges 290 kommuner"
+format:
+  html:
+    page-layout: full
+    toc: false
+    css: webb/startsida.css
+execute:
+  echo: false
+  warning: false
+  message: false
+  results: hide
+---
+
+```{r}
+#| label: skapa-karta-till-startsidan
+#| include: false
+# Skapar en kartillustration från samma kommungränsfil som temagraferna.
+# Berör inte kommunstatistiken eller de andra QMD-filerna.
+source("kod/scripts/skapa_startsideskarta.R", local = TRUE)
+```
+
+::: {.kommun-startsida}
+
+::: {.kommun-hero}
+
+::: {.kommun-hero-text}
+<div class="kommun-overline">CKS <span aria-hidden="true">/</span> KOMMUNVISUALISERINGAR</div>
+
+# Sveriges 290 kommuner {.kommun-huvudtitel}
+
+<p class="kommun-undertitel">Likheter, skillnader och förändring över tid</p>
+
+<p class="kommun-hero-beskrivning">Kartor och diagram om befolkning, arbetsmarknad, ekonomi, livsvillkor, välfärd och demokrati.</p>
+
+<a class="kommun-hero-lank" href="#utforska-sveriges-kommuner">Utforska innehållet <span aria-hidden="true">↓</span></a>
+
+:::
+
+::: {.kommun-hero-karta}
+![](webb/bilder/kommuner-startsida.png){.kommun-karta alt="Sveriges kommungränser i en nedtonad kartillustration"}
+:::
+
+:::
+
+::: {.kommun-innehall}
+
+## Utforska Sveriges kommuner {#utforska-sveriges-kommuner .kommun-sektionsrubrik}
+
+<p class="kommun-sektionsingress">Sex perspektiv på kommunernas förutsättningar och utveckling. Välj ett område för att se alla grafer.</p>
+
+<div class="kommun-teman" role="navigation" aria-label="Välj tema">
+  <a class="kommun-tema kommun-tema-1" href="kod/demografi.html">
+    <span class="kommun-tema-nummer">01 / BEFOLKNING</span>
+    <span class="kommun-tema-rubrik">Demografi</span>
+    <span class="kommun-tema-beskrivning">Befolkningsutveckling, åldersstruktur och migration.</span>
+    <span class="kommun-tema-pil" aria-hidden="true">↗</span>
+  </a>
+  <a class="kommun-tema kommun-tema-2" href="kod/arbetsmarknad.html">
+    <span class="kommun-tema-nummer">02 / ARBETE</span>
+    <span class="kommun-tema-rubrik">Arbetsmarknad</span>
+    <span class="kommun-tema-beskrivning">Sysselsättning, pendling och näringsstruktur.</span>
+    <span class="kommun-tema-pil" aria-hidden="true">↗</span>
+  </a>
+  <a class="kommun-tema kommun-tema-3" href="kod/ekonomi.html">
+    <span class="kommun-tema-nummer">03 / RESURSER</span>
+    <span class="kommun-tema-rubrik">Ekonomi</span>
+    <span class="kommun-tema-beskrivning">Skattekraft, soliditet och kommunernas skulder.</span>
+    <span class="kommun-tema-pil" aria-hidden="true">↗</span>
+  </a>
+  <a class="kommun-tema kommun-tema-4" href="kod/socioekonomi.html">
+    <span class="kommun-tema-nummer">04 / LIVSVILLKOR</span>
+    <span class="kommun-tema-rubrik">Socioekonomi</span>
+    <span class="kommun-tema-beskrivning">Utbildning, inkomster och ekonomisk utsatthet.</span>
+    <span class="kommun-tema-pil" aria-hidden="true">↗</span>
+  </a>
+  <a class="kommun-tema kommun-tema-5" href="kod/valfard_service.html">
+    <span class="kommun-tema-nummer">05 / VARDAGSLIV</span>
+    <span class="kommun-tema-rubrik">Välfärd och service</span>
+    <span class="kommun-tema-beskrivning">Äldreomsorg, valfrihet och tillgång till service.</span>
+    <span class="kommun-tema-pil" aria-hidden="true">↗</span>
+  </a>
+  <a class="kommun-tema kommun-tema-6" href="kod/demokrati.html">
+    <span class="kommun-tema-nummer">06 / POLITIK</span>
+    <span class="kommun-tema-rubrik">Demokrati</span>
+    <span class="kommun-tema-beskrivning">Valdeltagande, partistöd och representation.</span>
+    <span class="kommun-tema-pil" aria-hidden="true">↗</span>
+  </a>
+</div>
+
+## Utforska CKS-kommunerna {.kommun-sektionsrubrik}
+
+<p class="kommun-sektionsingress">Samma sex teman, med fokus på Östergötlands 13 kommuner och Tranås. Se alla grafer och jämför kommunernas förutsättningar och utveckling.</p>
+
+<div class="kommun-teman" role="navigation" aria-label="Välj CKS-tema">
+  <a class="kommun-tema kommun-tema-1" href="kod/demografi_cks.html">
+    <span class="kommun-tema-nummer">CKS / 01</span>
+    <span class="kommun-tema-rubrik">Demografi</span>
+    <span class="kommun-tema-beskrivning">Befolkningsutveckling, barn och äldre.</span>
+    <span class="kommun-tema-pil" aria-hidden="true">↗</span>
+  </a>
+  <a class="kommun-tema kommun-tema-2" href="kod/arbetsmarknad_cks.html">
+    <span class="kommun-tema-nummer">CKS / 02</span>
+    <span class="kommun-tema-rubrik">Arbetsmarknad</span>
+    <span class="kommun-tema-beskrivning">Sysselsättning, näringsstruktur och pendling.</span>
+    <span class="kommun-tema-pil" aria-hidden="true">↗</span>
+  </a>
+  <a class="kommun-tema kommun-tema-3" href="kod/ekonomi_cks.html">
+    <span class="kommun-tema-nummer">CKS / 03</span>
+    <span class="kommun-tema-rubrik">Ekonomi</span>
+    <span class="kommun-tema-beskrivning">Skattekraft, soliditet, låneskuld och skattesatser.</span>
+    <span class="kommun-tema-pil" aria-hidden="true">↗</span>
+  </a>
+  <a class="kommun-tema kommun-tema-4" href="kod/socioekonomi_cks.html">
+    <span class="kommun-tema-nummer">CKS / 04</span>
+    <span class="kommun-tema-rubrik">Socioekonomi</span>
+    <span class="kommun-tema-beskrivning">Utbildning, inkomster och ekonomiskt bistånd.</span>
+    <span class="kommun-tema-pil" aria-hidden="true">↗</span>
+  </a>
+  <a class="kommun-tema kommun-tema-5" href="kod/valfard_service_cks.html">
+    <span class="kommun-tema-nummer">CKS / 05</span>
+    <span class="kommun-tema-rubrik">Välfärd och service</span>
+    <span class="kommun-tema-beskrivning">Förskola, äldreomsorg och tillgång till dagligvarubutik.</span>
+    <span class="kommun-tema-pil" aria-hidden="true">↗</span>
+  </a>
+  <a class="kommun-tema kommun-tema-6" href="kod/demokrati_cks.html">
+    <span class="kommun-tema-nummer">CKS / 06</span>
+    <span class="kommun-tema-rubrik">Demokrati</span>
+    <span class="kommun-tema-beskrivning">Valdeltagande och partiernas väljarstöd.</span>
+    <span class="kommun-tema-pil" aria-hidden="true">↗</span>
+  </a>
+</div>
+
+
+<section class="kommun-presentationer kommun-om">
+  <h2 class="kommun-sektionsrubrik">Presentationer</h2>
+  <p class="kommun-sektionsingress">
+    Ett urval av figurerna finns också som presentationer.
+  </p>
+
+  <p>
+    <strong>Sveriges 290 kommuner</strong><br>
+    <a href="presentationer/sveriges_290_kommuner.html">
+      Visa presentationen
+    </a>
+    ·
+    <a href="presentationer/sveriges_290_kommuner.pptx">
+      Ladda ned PowerPoint
+    </a>
+  </p>
+
+  <p>
+    <strong>CKS:s 14 kommuner</strong><br>
+    <a href="presentationer/cks_kommuner.html">
+      Visa presentationen
+    </a>
+    ·
+    <a href="presentationer/cks_kommuner.pptx">
+      Ladda ned PowerPoint
+    </a>
+  </p>
+</section>
+
+
+
+::: {.kommun-om}
+
+## Om materialet {.kommun-sektionsrubrik}
+
+Visualiseringarna omfattar Sveriges 290 kommuner med jämförelser mellan kommuntyper och utveckling över tid. Kommuntypsindelningen avser 2026 och hålls konstant även i historiska jämförelser. Källor och årtal anges under respektive figur.
+
+<p class="kommun-arbetsversion">Materialet är en arbetsversion. Uppgifterna behöver kvalitetssäkras inför offentlig publicering.</p>
+
+:::
+
+:::
+
+:::

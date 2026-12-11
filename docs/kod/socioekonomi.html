@@ -720,4 +720,55 @@ ul.task-list li input[type="checkbox"] {
 
 
 
+<!-- Laddningslank under Quarto-genererade diagram. -->
+<style>
+  .kommun-grafnedladdning {
+    display: block;
+    margin: .45rem 0 2.1rem;
+    font-size: .88rem;
+    line-height: 1.5;
+    text-align: left;
+  }
+  .kommun-grafnedladdning a {
+    color: #386A81;
+    text-decoration: underline;
+    text-underline-offset: .15em;
+  }
+  .kommun-grafnedladdning a:hover,
+  .kommun-grafnedladdning a:focus-visible { color: #1e484a; }
+</style>
+<script id="kommun-grafnedladdning">
+(function () {
+  function laggTillNedladdning() {
+    // Endast Quarto-genererade figurer i temats innehall, inte dekorativa bilder.
+    document.querySelectorAll('main img[src*="_files/figure-html/"]').forEach(function (img) {
+      var src = img.getAttribute('src');
+      if (!src || !/\.(png|svg)(?:[?#].*)?$/i.test(src)) return;
+      if (img.dataset.kommunNedladdning) return;
+      img.dataset.kommunNedladdning = 'ja';
+
+      var format = /\.svg(?:[?#].*)?$/i.test(src) ? 'SVG' : 'PNG';
+      var ankare = document.createElement('a');
+      ankare.href = src;
+      ankare.setAttribute('download', decodeURIComponent(src.split('/').pop().split('?')[0]));
+      ankare.textContent = 'Ladda ned graf (' + format + ')';
+      ankare.setAttribute('aria-label', 'Ladda ned graf som ' + format + (img.alt ? ': ' + img.alt : ''));
+
+      var rad = document.createElement('div');
+      rad.className = 'kommun-grafnedladdning';
+      rad.appendChild(ankare);
+
+      // Placera lank efter respektive figurs bildtext om en sadan finns.
+      var figur = img.closest('figure') || img.closest('.quarto-figure') ||
+                  img.closest('.cell-output-display') || img;
+      figur.insertAdjacentElement('afterend', rad);
+    });
+  }
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', laggTillNedladdning);
+  } else {
+    laggTillNedladdning();
+  }
+})();
+</script>
 </body></html>
