@@ -37,6 +37,7 @@ source(here("kod", "gemensamt.R"))
 
 
 ```{r}
+#| label: graf-arbetslosheten-varierar-mellan-sveriges-kommuner
 
 kom_gis <- st_read(here("data", "gis",
                         "Kommun_Sweref99TM_region.shp"),
@@ -103,6 +104,7 @@ scale_fill_manual(
 ```
 
 ```{r}
+#| label: graf-sysselsattningsgrad-efter-kommuntyp
 
 arbetsmarknad |>
   filter(!is.na(sysselsattning)) |>
@@ -140,6 +142,7 @@ arbetsmarknad |>
 
 
 ```{r}
+#| label: graf-utpendling-storst-och-minst
 
 pendling_scb <- pxweb_get(
   "https://statistikdatabasen.scb.se/api/v2/tables/TAB1828/metadata?lang=sv",

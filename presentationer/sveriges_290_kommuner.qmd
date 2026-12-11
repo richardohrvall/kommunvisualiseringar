@@ -87,11 +87,11 @@ execute:
 
 ## {.graf-slide}
 
-![](../resultat/demokrati/nationellt/kartor-1.png){.graf width="94%"}
+![](../resultat/demokrati/nationellt/partistod-karta-m-kd-l-sd-2026-1.png){.graf width="94%"}
 
 ## {.graf-slide}
 
-![](../resultat/demokrati/nationellt/kartor-2.png){.graf width="94%"}
+![](../resultat/demokrati/nationellt/partistod-karta-v-mp-c-s-2026-1.png){.graf width="94%"}
 
 ## {.graf-slide}
 

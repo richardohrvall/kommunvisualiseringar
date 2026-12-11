@@ -316,12 +316,19 @@ karta_partistod <- function(partier_valda, titel) {
 ```
 
 ```{r}
-#| label: kartor
+#| label: partistod-karta-m-kd-l-sd-2026
 #| fig-width: 12.5
 #| fig-height: 8.5
 
 karta_partistod(c("M", "KD", "L", "SD"),
                 "Val till kommunfullmäktige 2026")
+
+```
+
+```{r}
+#| label: partistod-karta-v-mp-c-s-2026
+#| fig-width: 12.5
+#| fig-height: 8.5
 
 karta_partistod(c("V", "MP", "C", "S"),
                 "Val till kommunfullmäktige 2026")
